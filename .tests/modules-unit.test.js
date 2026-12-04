@@ -623,6 +623,26 @@ function runTests() {
         ];
         const omMapped = SettingsUi.mapBreaksToScreenPositions(omModel.breaks, omScreenBlocks);
         assert.strictEqual(omMapped[1].screenY, 1666, 'mediaIndex=0 must map to video element top minus margin offset (1670 - 4 = 1666)');
+
+        // Composite DIV container (e.g. div.warn containing heading text + table + trailing text) must split inside-block rather than pushing entire DIV to next page
+        const compositeDivBlocks = [
+            { blockIndex: 0, tagName: 'P', top: 0, bottom: 900, height: 900 },
+            {
+                blockIndex: 1, tagName: 'DIV', top: 919, bottom: 1071, height: 152,
+                subItems: [
+                    { subIndex: 0, top: 926, bottom: 944, height: 18, charOffset: 1 },
+                    { subIndex: 1, mediaIndex: 0, isBlockMedia: false, top: 952, bottom: 1015, height: 63, avoidBreakInside: true },
+                    { subIndex: 2, top: 976, bottom: 994, height: 18, charOffset: 39 },
+                    { subIndex: 3, top: 1045, bottom: 1063, height: 18, charOffset: 58 }
+                ]
+            }
+        ];
+        const compositeModel = SettingsUi.computePageBreakModel(compositeDivBlocks, { pageHeightPx: 1047, pageWidthPx: 718 });
+        assert.strictEqual(compositeModel.breaks.length, 1);
+        assert.strictEqual(compositeModel.breaks[0].blockIndex, 1);
+        assert.strictEqual(compositeModel.breaks[0].anchorType, 'inside-block');
+        assert.strictEqual(compositeModel.breaks[0].subIndex, 3);
+        assert.strictEqual(compositeModel.breaks[0].charOffset, 58);
     });
 
     // 8. Core kantanMarkdown.js delegation to all 5 modules (R3)

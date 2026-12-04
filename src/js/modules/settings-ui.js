@@ -456,8 +456,8 @@
                     continue;
                 }
 
-                var isOrphanInlineSplit = (sIdx === 1 && subPageCount === 1 && !sub.isBlockMedia &&
-                    bTag !== 'TABLE' && bTag !== 'UL' && bTag !== 'OL');
+                var isTextFlowBlock = (bTag === 'P' || bTag === 'PRE' || bTag === 'BLOCKQUOTE');
+                var isOrphanInlineSplit = (isTextFlowBlock && sIdx === 1 && subPageCount === 1 && !sub.isBlockMedia);
                 if ((sIdx === 0 || isOrphanInlineSplit) && bTop > state.pageStartY + EPS && subHeight <= pageHeightPx + EPS) {
                     pushBreak({
                         blockIndex: bIndex, isToc: b.isToc, anchorType: 'before-block',
