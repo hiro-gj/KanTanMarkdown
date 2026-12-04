@@ -412,6 +412,13 @@ function runTests() {
         assert(kantanMdJs.includes('schedulePageBreakUpdate("previewed");') &&
             kantanMdJs.includes('schedulePageBreakUpdate("window-resize");'),
             'kantanMarkdown.js must hook schedulePageBreakUpdate on previewed and resize events');
+        assert(kantanMdJs.includes('mDoc.compatMode !== "CSS1Compat"') &&
+            kantanMdJs.includes('scrollbar-width:none!important') &&
+            kantanMdJs.includes('cImg.complete && cImg.naturalWidth > 0') &&
+            kantanMdJs.includes('function measureChildRectInBlock('),
+            'kantanMarkdown.js must enforce Standards Mode, suppress measure-frame scrollbars, preserve image sizing, and use bounding-rect child mapping');
+        assert(kantanCss.includes('#kantan-print-measure-frame') && kantanCss.includes('overflow: hidden;'),
+            'kantan.css must hide overflow on #kantan-print-measure-frame');
 
         const ktmHtml = fs.readFileSync(path.join(rootDir, 'src', 'ktm.html'), 'utf-8');
         assert(ktmHtml.includes('<label><input type="checkbox" id="setting-show-page-break"> 改ページインジゲータを表示する</label>'),
