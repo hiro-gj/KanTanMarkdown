@@ -273,6 +273,13 @@
 		QiitaMarker.install(marked);
 	}
 
+	/* HTMLブロックおよびHTMLタグ境界における breaks:true の過剰 <br> 変換抑止（二重初期化防止） */
+	if (window.KantanModules && window.KantanModules.PreviewMermaid &&
+		typeof window.KantanModules.PreviewMermaid.installMarkedHtmlBreakFix === "function" &&
+		typeof marked !== "undefined") {
+		window.KantanModules.PreviewMermaid.installMarkedHtmlBreakFix(marked);
+	}
+
 	/* シンタックスハイライト設定 */
 	if (typeof hljs !== "undefined") {
 		marked.setOptions({

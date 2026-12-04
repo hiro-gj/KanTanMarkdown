@@ -68,7 +68,7 @@ function runTests() {
     const requiredArtifacts = [
         { file: 'ktm-new.html', minSizeKb: 8, maxSizeKb: 30 },
         { file: path.join('dist', 'ktm-dev.html'), minSizeKb: 300, maxSizeKb: 4500 },
-        { file: path.join('dist', 'ktm-lite.html'), minSizeKb: 80, maxSizeKb: 250 },
+        { file: path.join('dist', 'ktm-lite.html'), minSizeKb: 80, maxSizeKb: 280 },
         { file: path.join('dist', 'ktm-std.html'), minSizeKb: 120, maxSizeKb: 300 },
         { file: path.join('dist', 'ktm-full.html'), minSizeKb: 300, maxSizeKb: 4500 },
         { file: path.join('dist', 'kantanUpdate.js'), minSizeKb: 300, maxSizeKb: 4500 }
@@ -223,7 +223,7 @@ function runTests() {
     test('dist/preview subfolder contains valid preview distribution artifacts', () => {
         const previewArtifacts = [
             { file: path.join('dist', 'preview', 'ktm-dev.html'), minSizeKb: 300, maxSizeKb: 4500, isHtml: true },
-            { file: path.join('dist', 'preview', 'ktm-lite.html'), minSizeKb: 80, maxSizeKb: 250, isHtml: true },
+            { file: path.join('dist', 'preview', 'ktm-lite.html'), minSizeKb: 80, maxSizeKb: 280, isHtml: true },
             { file: path.join('dist', 'preview', 'ktm-std.html'), minSizeKb: 120, maxSizeKb: 300, isHtml: true },
             { file: path.join('dist', 'preview', 'ktm-full.html'), minSizeKb: 2500, maxSizeKb: 4500, isHtml: true },
             { file: path.join('dist', 'preview', 'kantanUpdate.js'), minSizeKb: 2500, maxSizeKb: 4500, isHtml: false }
@@ -665,8 +665,21 @@ function runTests() {
 
         const liteStat = fs.statSync(path.join(rootDir, 'dist', 'preview', 'ktm-lite.html'));
         const stdStat = fs.statSync(path.join(rootDir, 'dist', 'preview', 'ktm-std.html'));
-        assert(liteStat.size <= 250 * 1024, `dist/preview/ktm-lite.html size (${liteStat.size} bytes) must not exceed 250 KB`);
+        assert(liteStat.size <= 280 * 1024, `dist/preview/ktm-lite.html size (${liteStat.size} bytes) must not exceed 280 KB`);
         assert(stdStat.size <= 300 * 1024, `dist/preview/ktm-std.html size (${stdStat.size} bytes) must not exceed 300 KB`);
+    });
+
+    // Test 16: Marked HTML-block & tag-boundary break fix embedded across all preview editions and kantanUpdate.js
+    test('All preview editions and kantanUpdate.js embed installMarkedHtmlBreakFix', () => {
+        const previewTargets = ['ktm-dev.html', 'ktm-lite.html', 'ktm-std.html', 'ktm-full.html', 'kantanUpdate.js'];
+        for (const target of previewTargets) {
+            const targetPath = path.join(rootDir, 'dist', 'preview', target);
+            const content = fs.readFileSync(targetPath, 'utf-8');
+            assert(content.includes('installMarkedHtmlBreakFix'),
+                `dist/preview/${target} must embed installMarkedHtmlBreakFix`);
+            assert(content.includes('maskInlineHtmlBoundaryNewlines'),
+                `dist/preview/${target} must embed maskInlineHtmlBoundaryNewlines`);
+        }
     });
 
     console.log(`\nBuild Integrity Test Summary: ${passCount} passed, ${failCount} failed`);
