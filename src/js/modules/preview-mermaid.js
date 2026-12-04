@@ -353,6 +353,137 @@
         return newLines;
     }
 
+    var VOID_HTML_TAGS_RE = /^(?:area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i;
+    var TABLE_STRUCT_OPEN_OR_CLOSE_RE = /(<\/?(?:table|thead|tbody|tfoot|tr|th|td|colgroup|col|caption)\b[^>\r\n]*>)[ \t]*\r?\n(?=[ \t]*<\/?(?:table|thead|tbody|tfoot|tr|th|td|colgroup|col|caption)\b)/gi;
+    var TABLE_BEFORE_CLOSE_RE = /[ \t]*\r?\n(?=[ \t]*<\/(?:table|thead|tbody|tfoot|tr|th|td|colgroup|col|caption)\b)/gi;
+
+    function pickUnusedNewlineMarker(src) {
+        for (var cp = 0xE000; cp <= 0xF8FF; cp++) {
+            var ch = String.fromCharCode(cp);
+            if (src.indexOf(ch) === -1) {
+                return ch;
+            }
+        }
+        var fallback = '\uE000KANTANNL\uE001';
+        while (src.indexOf(fallback) !== -1) {
+            fallback += '_';
+        }
+        return fallback;
+    }
+
+    function maskInlineHtmlBoundaryNewlines(src, marker) {
+        if (typeof src !== 'string' || src.indexOf('\n') === -1 || src.indexOf('<') === -1) {
+            return src;
+        }
+
+        function transformSegment(seg) {
+            if (seg.indexOf('\n') === -1 || seg.indexOf('<') === -1) {
+                return seg;
+            }
+            var out = seg;
+
+            if (/<\/?(?:table|thead|tbody|tfoot|tr|th|td|colgroup|col|caption)\b/i.test(out)) {
+                out = out
+                    .replace(TABLE_STRUCT_OPEN_OR_CLOSE_RE, '$1' + marker)
+                    .replace(TABLE_BEFORE_CLOSE_RE, marker);
+            }
+
+            out = out.replace(/(<br\b[^>]*\/?>) ?\r?\n/gi, '$1' + marker);
+            out = out.replace(/(^|[^\r\n ]) ?\r?\n(?=<br\b[^>]*\/?>)/gi, '$1' + marker);
+            out = out.replace(/(<([A-Za-z][A-Za-z0-9-]*)(?:\s(?:"[^"]*"|'[^']*'|[^'">])*)?>) ?\r?\n/g, function (full, tag, tagName) {
+                if (VOID_HTML_TAGS_RE.test(tagName) || /\/\s*>$/.test(tag)) {
+                    return full;
+                }
+                return tag + marker;
+            });
+
+            return out;
+        }
+
+        var result = '';
+        var i = 0;
+        var segStart = 0;
+        var len = src.length;
+        while (i < len) {
+            if (src.charCodeAt(i) === 96) {
+                var tickEnd = i;
+                while (tickEnd < len && src.charCodeAt(tickEnd) === 96) {
+                    tickEnd++;
+                }
+                var tickCount = tickEnd - i;
+                var ticks = src.slice(i, tickEnd);
+                var closeIdx = src.indexOf(ticks, tickEnd);
+                if (closeIdx !== -1) {
+                    if (i > segStart) {
+                        result += transformSegment(src.slice(segStart, i));
+                    }
+                    result += src.slice(i, closeIdx + tickCount);
+                    i = closeIdx + tickCount;
+                    segStart = i;
+                    continue;
+                }
+                i = tickEnd;
+                continue;
+            }
+            i++;
+        }
+        if (segStart < len) {
+            result += transformSegment(src.slice(segStart));
+        }
+        return result;
+    }
+
+    function installMarkedHtmlBreakFix(markedInstance) {
+        if (!markedInstance || !markedInstance.Parser || !markedInstance.InlineLexer) {
+            return false;
+        }
+        if (markedInstance.__kantanHtmlBreakFixInstalled) {
+            return false;
+        }
+
+        var origTok = markedInstance.Parser.prototype.tok;
+        markedInstance.Parser.prototype.tok = function () {
+            if (this.token && this.token.type === 'html') {
+                if (!this.token.pre && !this.options.pedantic && this.inline && markedInstance.InlineLexer.rules) {
+                    var prevRules = this.inline.rules;
+                    var noBreakRules = this.options.gfm
+                        ? markedInstance.InlineLexer.rules.gfm
+                        : markedInstance.InlineLexer.rules.normal;
+                    try {
+                        this.inline.rules = noBreakRules;
+                        return this.renderer.html(this.inline.output(this.token.text));
+                    } finally {
+                        this.inline.rules = prevRules;
+                    }
+                }
+                return this.renderer.html(this.token.text);
+            }
+            return origTok.call(this);
+        };
+
+        var origInlineOutput = markedInstance.InlineLexer.prototype.output;
+        markedInstance.InlineLexer.prototype.output = function (src) {
+            if (!this.options || !this.options.breaks ||
+                !markedInstance.InlineLexer.rules ||
+                this.rules !== markedInstance.InlineLexer.rules.breaks ||
+                typeof src !== 'string' ||
+                src.indexOf('\n') === -1 ||
+                src.indexOf('<') === -1) {
+                return origInlineOutput.call(this, src);
+            }
+            var marker = pickUnusedNewlineMarker(src);
+            var masked = maskInlineHtmlBoundaryNewlines(src, marker);
+            if (masked === src) {
+                return origInlineOutput.call(this, src);
+            }
+            var out = origInlineOutput.call(this, masked);
+            return typeof out === 'string' ? out.split(marker).join('\n') : out;
+        };
+
+        markedInstance.__kantanHtmlBreakFixInstalled = true;
+        return true;
+    }
+
     var PreviewMermaidModule = {
         isMermaidLang: isMermaidLang,
         escapeMermaidHtml: escapeMermaidHtml,
@@ -363,7 +494,10 @@
         cleanupMermaidTempDom: cleanupMermaidTempDom,
         normalizeMermaidText: normalizeMermaidText,
         replaceAttachUrlInCss: replaceAttachUrlInCss,
-        parseLinesForHeadingSync: parseLinesForHeadingSync
+        parseLinesForHeadingSync: parseLinesForHeadingSync,
+        pickUnusedNewlineMarker: pickUnusedNewlineMarker,
+        maskInlineHtmlBoundaryNewlines: maskInlineHtmlBoundaryNewlines,
+        installMarkedHtmlBreakFix: installMarkedHtmlBreakFix
     };
 
     root.KantanModules = root.KantanModules || {};

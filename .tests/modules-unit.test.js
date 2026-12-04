@@ -937,6 +937,101 @@ function runTests() {
         assert(code.includes('.triggerBlobDownload('), 'transcribeMarkdownFileToNewKantanHtml must trigger download');
     });
 
+    // 10. Marked HTML-block & tag-boundary break fix tests
+    test('PreviewMermaid.installMarkedHtmlBreakFix eliminates spurious <br> in raw HTML tables and tag boundaries while keeping breaks:true for Markdown', () => {
+        const vm = require('vm');
+        const markedCode = fs.readFileSync(path.join(rootDir, 'src', 'js', 'marked.min.js'), 'utf-8');
+        const qiitaCode = fs.readFileSync(path.join(rootDir, 'src', 'js', 'qiita_marker.js'), 'utf-8');
+
+        function makeMarked(withFix) {
+            const sb = { window: {}, document: undefined };
+            sb.window = sb;
+            vm.createContext(sb);
+            vm.runInContext(markedCode, sb);
+            vm.runInContext(qiitaCode, sb);
+            if (withFix) {
+                assert.strictEqual(PreviewMermaid.installMarkedHtmlBreakFix(sb.marked), true);
+                assert.strictEqual(PreviewMermaid.installMarkedHtmlBreakFix(sb.marked), false, 'Second install must be idempotent no-op');
+            }
+            return sb.marked;
+        }
+
+        const mNoFix = makeMarked(false);
+        const mFixed = makeMarked(true);
+
+        // 1) Raw HTML table block and .warn container must match breaks:false output
+        const htmlSample = [
+            '<div class="warn">',
+            '**注意：説明**',
+            '',
+            '<table>',
+            '<tr>',
+            '<td>セル1</td>',
+            '<td><b>強調</b></td>',
+            '</tr>',
+            '</table>',
+            '<br>補足テキスト',
+            '',
+            '</div>',
+            '',
+            '説明文',
+            '<br>注記',
+            '',
+            '<table border="1">',
+            '  <tr>',
+            '    <th>項目</th>',
+            '    <th>内容</th>',
+            '  </tr>',
+            '  <tr>',
+            '    <td><strong>料金</strong></td>',
+            '    <td>無料<br>（条件あり）</td>',
+            '  </tr>',
+            '</table>'
+        ].join('\n');
+        assert.strictEqual(
+            mFixed(htmlSample, { gfm: true, tables: true, breaks: true }),
+            mNoFix(htmlSample, { gfm: true, tables: true, breaks: false }),
+            'HTML blocks and explicit <br> with breaks:true must match breaks:false output'
+        );
+
+        // 2) Opening HTML tag followed by newline (e.g. <a>\ntext</a>) must not inject <br>
+        const anchorOut = mFixed('▶<b><a href="https://example.com" target="_blank">\nリンク文字列</a></b>', { gfm: true, tables: true, breaks: true });
+        assert(!anchorOut.includes('<br>'), 'Opening tag followed by newline must not emit <br>');
+
+        // 3) Explicit <br>\n and \n<br> do not double, while intentional <br><br> is preserved
+        assert.strictEqual(mFixed('hoge<br>\nhuga', { gfm: true, tables: true, breaks: true }), '<p>hoge<br>\nhuga</p>\n');
+        assert.strictEqual(mFixed('hoge\n<br>huga', { gfm: true, tables: true, breaks: true }), '<p>hoge\n<br>huga</p>\n');
+        assert.strictEqual(mFixed('hoge<br><br>huga', { gfm: true, tables: true, breaks: true }), '<p>hoge<br><br>huga</p>\n');
+
+        // 4) Normal Markdown soft line breaks and closing-tag + newline continue to emit <br>
+        assert.strictEqual(mFixed('1行目\n2行目\n3行目', { gfm: true, tables: true, breaks: true }), '<p>1行目<br>2行目<br>3行目</p>\n');
+        assert.strictEqual(mFixed('<b>太字</b>\n次の行', { gfm: true, tables: true, breaks: true }), '<p><b>太字</b><br>次の行</p>\n');
+
+        // 5) Inline code spans are never altered
+        assert.strictEqual(
+            mFixed('`<a href="x">\ntext` と `a<br>\nb`', { gfm: true, tables: true, breaks: true }),
+            '<p><code>&lt;a href=&quot;x&quot;&gt;\ntext</code> と <code>a&lt;br&gt;\nb</code></p>\n'
+        );
+
+        // 6) Raw table embedded directly in paragraph (no blank line before) or unclosed during editing
+        const inlineTblOut = mFixed('前段落\n<table>\n  <tr>\n    <td>A</td>\n  </tr>\n</table>', { gfm: true, tables: true, breaks: true });
+        assert(!inlineTblOut.includes('<table><br>') && !inlineTblOut.includes('<tr><br>') && !inlineTblOut.includes('</td><br>'));
+
+        // 7) Qiita Note containing raw table
+        const qiitaTblOut = mFixed(':::note info\n<table>\n<tr>\n<td>A</td>\n</tr>\n</table>\n:::', { gfm: true, tables: true, breaks: true });
+        assert(qiitaTblOut.includes('class="note info"') && !qiitaTblOut.includes('<br>'));
+
+        // 8) kantanMarkdown.js invokes installMarkedHtmlBreakFix
+        const ktmCode = fs.readFileSync(path.join(rootDir, 'src', 'js', 'kantanMarkdown.js'), 'utf-8');
+        assert(ktmCode.includes('installMarkedHtmlBreakFix(marked)'), 'kantanMarkdown.js must initialize installMarkedHtmlBreakFix(marked)');
+
+        // 9) ReDoS safety check
+        const t0 = Date.now();
+        const stress = '<a ' + 'x='.repeat(3000) + '\n' + '<table>\n'.repeat(500) + '<br>\n'.repeat(500);
+        mFixed(stress, { gfm: true, tables: true, breaks: true });
+        assert(Date.now() - t0 < 500, 'maskInlineHtmlBoundaryNewlines must complete quickly without ReDoS');
+    });
+
     console.log(`\nModules Unit Test Summary: ${passCount} passed, ${failCount} failed`);
     if (failCount > 0) process.exit(1);
     else process.exit(0);
