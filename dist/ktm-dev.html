@@ -492,6 +492,7 @@ body.view-mode #previewer.full-width {
 	border: 0;
 	margin: 0;
 	padding: 0;
+	overflow: hidden;
 	visibility: hidden;
 	pointer-events: none;
 	z-index: -1;
@@ -1793,7 +1794,7 @@ github.com style (c) Vasily Polovnyov <vast@whiteants.net>
 	<a href="https://hiro-gj.github.io/KanTanMarkdown/ktm-new.html" target="_blank" style="display:block; margin: 5px 0; color: var(--accent); text-decoration: none;">新規作成</a>
 	<a href="http://tatesuke.github.io/KanTanMarkdown/syntax.html" id="helpButton" target="_blank" style="display:block; margin: 5px 0; color: var(--accent); text-decoration: none;">Markdown記法ヘルプ(F1)</a>
 	<a href="https://hiro-gj.github.io/KanTanMarkdown/dist/kantanUpdate.js" id="updateButton" style="display:block; margin: 5px 0; color: var(--accent); text-decoration: none;">最新版にアップデート</a>
-	<a href="https://github.com/hiro-gj/KanTanMarkdown" target="_blank" style="display:block; margin: 5px 0; color: var(--text-muted); text-decoration: none; font-size: 11px;">かんたんMarkdown <span class="version">v3.20261123.1_dev</span></a>
+	<a href="https://github.com/hiro-gj/KanTanMarkdown" target="_blank" style="display:block; margin: 5px 0; color: var(--text-muted); text-decoration: none; font-size: 11px;">かんたんMarkdown <span class="version">v3.20261204.1_dev</span></a>
 	
 	<button id="btn-settings-close" style="margin-top:10px; width:100%; border:1px solid var(--border); border-radius: var(--radius); padding:4px; cursor:pointer; background: var(--bg-surface); color: var(--text);">閉じる</button>
 </div>
@@ -1880,7 +1881,7 @@ github.com style (c) Vasily Polovnyov <vast@whiteants.net>
 </div>
 
 </div>
-<input type="hidden" id="kantanVersion" value="v3.20261123.1">
+<input type="hidden" id="kantanVersion" value="v3.20261204.1">
 <input type="hidden" id="kantanEdition" value="dev">
 <div id="updateScriptArea"></div>
 <script id="markedJs">
@@ -5512,6 +5513,137 @@ LetterModeStrategy.prototype = {
         return newLines;
     }
 
+    var VOID_HTML_TAGS_RE = /^(?:area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i;
+    var TABLE_STRUCT_OPEN_OR_CLOSE_RE = /(<\/?(?:table|thead|tbody|tfoot|tr|th|td|colgroup|col|caption)\b[^>\r\n]*>)[ \t]*\r?\n(?=[ \t]*<\/?(?:table|thead|tbody|tfoot|tr|th|td|colgroup|col|caption)\b)/gi;
+    var TABLE_BEFORE_CLOSE_RE = /[ \t]*\r?\n(?=[ \t]*<\/(?:table|thead|tbody|tfoot|tr|th|td|colgroup|col|caption)\b)/gi;
+
+    function pickUnusedNewlineMarker(src) {
+        for (var cp = 0xE000; cp <= 0xF8FF; cp++) {
+            var ch = String.fromCharCode(cp);
+            if (src.indexOf(ch) === -1) {
+                return ch;
+            }
+        }
+        var fallback = '\uE000KANTANNL\uE001';
+        while (src.indexOf(fallback) !== -1) {
+            fallback += '_';
+        }
+        return fallback;
+    }
+
+    function maskInlineHtmlBoundaryNewlines(src, marker) {
+        if (typeof src !== 'string' || src.indexOf('\n') === -1 || src.indexOf('<') === -1) {
+            return src;
+        }
+
+        function transformSegment(seg) {
+            if (seg.indexOf('\n') === -1 || seg.indexOf('<') === -1) {
+                return seg;
+            }
+            var out = seg;
+
+            if (/<\/?(?:table|thead|tbody|tfoot|tr|th|td|colgroup|col|caption)\b/i.test(out)) {
+                out = out
+                    .replace(TABLE_STRUCT_OPEN_OR_CLOSE_RE, '$1' + marker)
+                    .replace(TABLE_BEFORE_CLOSE_RE, marker);
+            }
+
+            out = out.replace(/(<br\b[^>]*\/?>) ?\r?\n/gi, '$1' + marker);
+            out = out.replace(/(^|[^\r\n ]) ?\r?\n(?=<br\b[^>]*\/?>)/gi, '$1' + marker);
+            out = out.replace(/(<([A-Za-z][A-Za-z0-9-]*)(?:\s(?:"[^"]*"|'[^']*'|[^'">])*)?>) ?\r?\n/g, function (full, tag, tagName) {
+                if (VOID_HTML_TAGS_RE.test(tagName) || /\/\s*>$/.test(tag)) {
+                    return full;
+                }
+                return tag + marker;
+            });
+
+            return out;
+        }
+
+        var result = '';
+        var i = 0;
+        var segStart = 0;
+        var len = src.length;
+        while (i < len) {
+            if (src.charCodeAt(i) === 96) {
+                var tickEnd = i;
+                while (tickEnd < len && src.charCodeAt(tickEnd) === 96) {
+                    tickEnd++;
+                }
+                var tickCount = tickEnd - i;
+                var ticks = src.slice(i, tickEnd);
+                var closeIdx = src.indexOf(ticks, tickEnd);
+                if (closeIdx !== -1) {
+                    if (i > segStart) {
+                        result += transformSegment(src.slice(segStart, i));
+                    }
+                    result += src.slice(i, closeIdx + tickCount);
+                    i = closeIdx + tickCount;
+                    segStart = i;
+                    continue;
+                }
+                i = tickEnd;
+                continue;
+            }
+            i++;
+        }
+        if (segStart < len) {
+            result += transformSegment(src.slice(segStart));
+        }
+        return result;
+    }
+
+    function installMarkedHtmlBreakFix(markedInstance) {
+        if (!markedInstance || !markedInstance.Parser || !markedInstance.InlineLexer) {
+            return false;
+        }
+        if (markedInstance.__kantanHtmlBreakFixInstalled) {
+            return false;
+        }
+
+        var origTok = markedInstance.Parser.prototype.tok;
+        markedInstance.Parser.prototype.tok = function () {
+            if (this.token && this.token.type === 'html') {
+                if (!this.token.pre && !this.options.pedantic && this.inline && markedInstance.InlineLexer.rules) {
+                    var prevRules = this.inline.rules;
+                    var noBreakRules = this.options.gfm
+                        ? markedInstance.InlineLexer.rules.gfm
+                        : markedInstance.InlineLexer.rules.normal;
+                    try {
+                        this.inline.rules = noBreakRules;
+                        return this.renderer.html(this.inline.output(this.token.text));
+                    } finally {
+                        this.inline.rules = prevRules;
+                    }
+                }
+                return this.renderer.html(this.token.text);
+            }
+            return origTok.call(this);
+        };
+
+        var origInlineOutput = markedInstance.InlineLexer.prototype.output;
+        markedInstance.InlineLexer.prototype.output = function (src) {
+            if (!this.options || !this.options.breaks ||
+                !markedInstance.InlineLexer.rules ||
+                this.rules !== markedInstance.InlineLexer.rules.breaks ||
+                typeof src !== 'string' ||
+                src.indexOf('\n') === -1 ||
+                src.indexOf('<') === -1) {
+                return origInlineOutput.call(this, src);
+            }
+            var marker = pickUnusedNewlineMarker(src);
+            var masked = maskInlineHtmlBoundaryNewlines(src, marker);
+            if (masked === src) {
+                return origInlineOutput.call(this, src);
+            }
+            var out = origInlineOutput.call(this, masked);
+            return typeof out === 'string' ? out.split(marker).join('\n') : out;
+        };
+
+        markedInstance.__kantanHtmlBreakFixInstalled = true;
+        return true;
+    }
+
     var PreviewMermaidModule = {
         isMermaidLang: isMermaidLang,
         escapeMermaidHtml: escapeMermaidHtml,
@@ -5522,7 +5654,10 @@ LetterModeStrategy.prototype = {
         cleanupMermaidTempDom: cleanupMermaidTempDom,
         normalizeMermaidText: normalizeMermaidText,
         replaceAttachUrlInCss: replaceAttachUrlInCss,
-        parseLinesForHeadingSync: parseLinesForHeadingSync
+        parseLinesForHeadingSync: parseLinesForHeadingSync,
+        pickUnusedNewlineMarker: pickUnusedNewlineMarker,
+        maskInlineHtmlBoundaryNewlines: maskInlineHtmlBoundaryNewlines,
+        installMarkedHtmlBreakFix: installMarkedHtmlBreakFix
     };
 
     root.KantanModules = root.KantanModules || {};
@@ -6622,8 +6757,8 @@ LetterModeStrategy.prototype = {
                     continue;
                 }
 
-                var isOrphanInlineSplit = (sIdx === 1 && subPageCount === 1 && !sub.isBlockMedia &&
-                    bTag !== 'TABLE' && bTag !== 'UL' && bTag !== 'OL');
+                var isTextFlowBlock = (bTag === 'P' || bTag === 'PRE' || bTag === 'BLOCKQUOTE');
+                var isOrphanInlineSplit = (isTextFlowBlock && sIdx === 1 && subPageCount === 1 && !sub.isBlockMedia);
                 if ((sIdx === 0 || isOrphanInlineSplit) && bTop > state.pageStartY + EPS && subHeight <= pageHeightPx + EPS) {
                     pushBreak({
                         blockIndex: bIndex, isToc: b.isToc, anchorType: 'before-block',
@@ -7386,6 +7521,13 @@ LetterModeStrategy.prototype = {
 	/* Qiita Note記法 プラグイン初期化（二重初期化防止） */
 	if (typeof QiitaMarker !== "undefined" && typeof marked !== "undefined" && !marked.__qiitaMarkerInstalled) {
 		QiitaMarker.install(marked);
+	}
+
+	/* HTMLブロックおよびHTMLタグ境界における breaks:true の過剰 <br> 変換抑止（二重初期化防止） */
+	if (window.KantanModules && window.KantanModules.PreviewMermaid &&
+		typeof window.KantanModules.PreviewMermaid.installMarkedHtmlBreakFix === "function" &&
+		typeof marked !== "undefined") {
+		window.KantanModules.PreviewMermaid.installMarkedHtmlBreakFix(marked);
 	}
 
 	/* シンタックスハイライト設定 */
@@ -10297,7 +10439,7 @@ LetterModeStrategy.prototype = {
 	function unwrapPrintMediaRules(cssText) {
 		if (!cssText) return "";
 		var out = [];
-		var re = /@media\s+print\s*\{/gi;
+		var re = /@media\s+(?:only\s+)?print\s*\{/gi;
 		var match;
 		while ((match = re.exec(cssText)) !== null) {
 			var startIdx = re.lastIndex;
@@ -10326,10 +10468,14 @@ LetterModeStrategy.prototype = {
 				headCssParts.push(sNode.innerHTML);
 			}
 		}
-		var headCss = headCssParts.join("\n");
-		var baseStyles = [
+		var headCss = headStyleNodes.length ? headCssParts.join("\n") : "";
+		var fallbackDefaults = [
 			":root{--bg:" + (isDark ? "#0d1117" : "#f6f8fa") + ";--bg-surface:" + (isDark ? "#161b22" : "#fff") + ";--bg-preview:" + (isDark ? "#1c2128" : "#fff") + ";--border:" + (isDark ? "#30363d" : "#d1d9e0") + ";--text:" + (isDark ? "#c9d1d9" : "#1f2328") + ";--text-muted:" + (isDark ? "#8b949e" : "#59636e") + ";--accent:" + (isDark ? "#58a6ff" : "#0969da") + ";--danger:#cf222e;--radius:6px;--inline-code-bg:#818b981f;--font-sans:-apple-system,BlinkMacSystemFont,\"Segoe UI\",\"Noto Sans JP\",Roboto,sans-serif;--font-mono:\"Cascadia Code\",\"JetBrains Mono\",\"Noto Sans Mono\",Consolas,monospace}",
-			"html,body{margin:0!important;padding:0!important;width:100%!important;height:auto!important;min-height:0!important;overflow:visible!important;font-family:var(--font-sans);font-size:14px;color:var(--text);background:transparent}",
+			"html,body{font-family:var(--font-sans);font-size:14px;color:var(--text)}"
+		].join("\n");
+		var printOverrides = [
+			"html,body{margin:0!important;padding:0!important;width:100%!important;height:auto!important;min-height:0!important;overflow:hidden!important;scrollbar-width:none!important;background:transparent}",
+			"html::-webkit-scrollbar,body::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}",
 			"#wrapper{margin:0!important;padding:0!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;width:100%!important;height:auto!important;overflow:visible!important}",
 			"#toc{display:block;width:100%;max-height:none;overflow:visible;position:relative;border:none;box-shadow:none;padding:0;margin:0 0 24px 0;order:-1;font-size:13px;line-height:1.5}",
 			"#toc .toc-header,#toc .toc-title,#toc .toc-body,#toc .toc-link{display:block;flex:none;height:auto;max-height:none;overflow:visible}",
@@ -10344,7 +10490,7 @@ LetterModeStrategy.prototype = {
 			".mermaid svg,.mermaid-rendered svg{max-width:100%;height:auto}",
 			".mermaid svg[aria-roledescription^=\"flowchart\"],.mermaid-rendered svg[aria-roledescription^=\"flowchart\"],.mermaid svg[aria-roledescription=\"sequence\"],.mermaid-rendered svg[aria-roledescription=\"sequence\"],.mermaid svg[aria-roledescription^=\"class\"],.mermaid-rendered svg[aria-roledescription^=\"class\"],.mermaid svg[aria-roledescription^=\"state\"],.mermaid-rendered svg[aria-roledescription^=\"state\"],.mermaid svg.statediagram,.mermaid-rendered svg.statediagram{zoom:0.5}"
 		].join("\n");
-		return headCss + "\n" + unwrapPrintMediaRules(headCss) + "\n" + baseStyles;
+		return fallbackDefaults + "\n" + headCss + "\n" + unwrapPrintMediaRules(headCss) + "\n" + printOverrides;
 	}
 
 	function ensurePrintMeasureFrame(widthMm, heightMm) {
@@ -10356,6 +10502,7 @@ LetterModeStrategy.prototype = {
 			frame.className = "kantan-print-measure-frame";
 			frame.setAttribute("aria-hidden", "true");
 			frame.setAttribute("tabindex", "-1");
+			frame.setAttribute("scrolling", "no");
 			document.body.appendChild(frame);
 		}
 		frame.style.width = widthMm + "mm";
@@ -10578,6 +10725,23 @@ LetterModeStrategy.prototype = {
 		}
 	}
 
+	function measureChildRectInBlock(childEl, blockTop, blockRect, scaleFactor) {
+		if (!childEl || !blockRect || typeof childEl.getBoundingClientRect !== "function") {
+			return null;
+		}
+		var cRect = childEl.getBoundingClientRect();
+		if (cRect.height <= 0) {
+			return null;
+		}
+		var relTop = (cRect.top - blockRect.top) * scaleFactor;
+		var relHeight = cRect.height * scaleFactor;
+		var top = blockTop + relTop;
+		return {
+			top: top,
+			bottom: top + relHeight
+		};
+	}
+
 	function collectScreenBlocks(previewerEl, bodyChildren) {
 		var screenBlocks = [];
 		for (var k = 0; k < bodyChildren.length; k++) {
@@ -10585,27 +10749,42 @@ LetterModeStrategy.prototype = {
 				var elTop = el.offsetTop;
 				var elHeight = el.offsetHeight;
 				var elBottom = elTop + elHeight;
+				var elRect = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
+				var scaleFactor = (elRect && elRect.height > 0 && elHeight > 0) ? (elHeight / elRect.height) : 1;
 				var subItems = [];
 				var tag = (el.tagName || "").toUpperCase();
 				if (tag === "TABLE") {
 					var rows = el.querySelectorAll("tr");
 					for (var r = 0; r < rows.length; r++) {
-						var rTop = elTop + rows[r].offsetTop;
-						subItems.push({ subIndex: r, top: rTop, bottom: rTop + rows[r].offsetHeight });
+						var rBox = measureChildRectInBlock(rows[r], elTop, elRect, scaleFactor);
+						if (rBox) {
+							subItems.push({ subIndex: r, top: rBox.top, bottom: rBox.bottom });
+						} else {
+							var rTop = elTop + rows[r].offsetTop;
+							subItems.push({ subIndex: r, top: rTop, bottom: rTop + rows[r].offsetHeight });
+						}
 					}
 				} else if (tag === "UL" || tag === "OL") {
 					var liIdx = 0;
 					for (var l = 0; l < el.children.length; l++) {
 						if ((el.children[l].tagName || "").toUpperCase() !== "LI") continue;
 						var lEl = el.children[l];
-						var lTop = elTop + (lEl.offsetTop - el.offsetTop);
-						subItems.push({ subIndex: liIdx++, top: lTop, bottom: lTop + lEl.offsetHeight });
+						var lBox = measureChildRectInBlock(lEl, elTop, elRect, scaleFactor);
+						if (lBox) {
+							subItems.push({ subIndex: liIdx++, top: lBox.top, bottom: lBox.bottom });
+						} else {
+							var lTop = elTop + (lEl.offsetTop - el.offsetTop);
+							subItems.push({ subIndex: liIdx++, top: lTop, bottom: lTop + lEl.offsetHeight });
+						}
 					}
 				} else {
 					var mediaEls = el.querySelectorAll("img:not(.kantan-video-print-thumb), video");
 					for (var me = 0; me < mediaEls.length; me++) {
 						var mNode = mediaEls[me];
-						if (mNode.offsetHeight > 0) {
+						var mBox = measureChildRectInBlock(mNode, elTop, elRect, scaleFactor);
+						if (mBox) {
+							subItems.push({ subIndex: me, mediaIndex: me, top: mBox.top, bottom: mBox.bottom });
+						} else if (mNode.offsetHeight > 0) {
 							var mTop = elTop + (mNode.offsetTop - el.offsetTop);
 							subItems.push({ subIndex: me, mediaIndex: me, top: mTop, bottom: mTop + mNode.offsetHeight });
 						}
@@ -10632,7 +10811,7 @@ LetterModeStrategy.prototype = {
 		var mDoc = frame && (frame.contentDocument || (frame.contentWindow && frame.contentWindow.document));
 		if (!mDoc) return null;
 
-		if (!mDoc.body || !mDoc.head) {
+		if (mDoc.compatMode !== "CSS1Compat" || !mDoc.body || !mDoc.head) {
 			mDoc.open();
 			mDoc.write("<!doctype html><html><head><meta charset='utf-8'></head><body></body></html>");
 			mDoc.close();
@@ -10667,21 +10846,10 @@ LetterModeStrategy.prototype = {
 		for (var idx = 0; idx < bodyChildren.length; idx++) {
 			var srcChild = bodyChildren[idx];
 			var cloneChild = srcChild.cloneNode(true);
-			var srcImgs = srcChild.querySelectorAll("img");
-			var cloneImgs = cloneChild.querySelectorAll("img");
-			for (var imIdx = 0; imIdx < srcImgs.length && imIdx < cloneImgs.length; imIdx++) {
-				var sImg = srcImgs[imIdx];
-				var cachedDim = (window.__kantanImageDimCache && sImg.src) ? window.__kantanImageDimCache[sImg.src] : null;
-				var nw = sImg.naturalWidth || (cachedDim ? cachedDim.w : 0);
-				var nh = sImg.naturalHeight || (cachedDim ? cachedDim.h : 0);
-				if (nw > 0 && nh > 0) {
-					if (sImg.src && window.__kantanImageDimCache) {
-						window.__kantanImageDimCache[sImg.src] = { w: nw, h: nh };
-					}
-					if (!cloneImgs[imIdx].style.width) cloneImgs[imIdx].style.width = nw + "px";
-					cloneImgs[imIdx].style.aspectRatio = nw + " / " + nh;
-					cloneImgs[imIdx].style.maxWidth = "100%";
-					cloneImgs[imIdx].style.height = "auto";
+			var innerScripts = cloneChild.querySelectorAll("script");
+			for (var scIdx = 0; scIdx < innerScripts.length; scIdx++) {
+				if (innerScripts[scIdx].parentNode) {
+					innerScripts[scIdx].parentNode.removeChild(innerScripts[scIdx]);
 				}
 			}
 			var innerInds = cloneChild.querySelectorAll("#kantan-page-break-overlay, .kantan-page-break-overlay, .page-break-indicator");
@@ -10689,6 +10857,44 @@ LetterModeStrategy.prototype = {
 				if (innerInds[ii].parentNode) innerInds[ii].parentNode.removeChild(innerInds[ii]);
 			}
 			mPreviewer.appendChild(cloneChild);
+
+			var srcImgs = srcChild.querySelectorAll("img");
+			var cloneImgs = cloneChild.querySelectorAll("img");
+			for (var imIdx = 0; imIdx < srcImgs.length && imIdx < cloneImgs.length; imIdx++) {
+				var sImg = srcImgs[imIdx];
+				var cImg = cloneImgs[imIdx];
+				var cachedDim = (window.__kantanImageDimCache && sImg.src) ? window.__kantanImageDimCache[sImg.src] : null;
+				var nw = sImg.naturalWidth || (cachedDim ? cachedDim.w : 0);
+				var nh = sImg.naturalHeight || (cachedDim ? cachedDim.h : 0);
+				if (nw > 0 && nh > 0 && sImg.src && window.__kantanImageDimCache) {
+					window.__kantanImageDimCache[sImg.src] = { w: nw, h: nh };
+				}
+				if (cImg.complete && cImg.naturalWidth > 0) {
+					continue;
+				}
+				if (nw > 0 && nh > 0) {
+					var hasExplicitW = Boolean(cImg.style.width || cImg.hasAttribute("width"));
+					var hasExplicitH = Boolean(cImg.style.height || cImg.hasAttribute("height"));
+					if (!hasExplicitW && !hasExplicitH) {
+						var cImgRect = typeof cImg.getBoundingClientRect === "function" ? cImg.getBoundingClientRect() : null;
+						if (!cImgRect || cImgRect.width === 0) {
+							cImg.setAttribute("width", String(nw));
+							if (!cImg.style.aspectRatio) cImg.style.aspectRatio = nw + " / " + nh;
+							if (!cImg.style.height) cImg.style.height = "auto";
+						}
+					} else if (hasExplicitW && !hasExplicitH) {
+						if (!cImg.style.aspectRatio) cImg.style.aspectRatio = nw + " / " + nh;
+						if (!cImg.style.height) cImg.style.height = "auto";
+					} else if (!hasExplicitW && hasExplicitH) {
+						if (!cImg.style.aspectRatio) cImg.style.aspectRatio = nw + " / " + nh;
+					}
+				}
+				if (typeof cImg.addEventListener === "function") {
+					cImg.addEventListener("load", function() {
+						schedulePageBreakUpdate("measure-img-load");
+					}, { once: true });
+				}
+			}
 			measuredNodeList.push({ blockIndex: idx, el: cloneChild });
 		}
 
