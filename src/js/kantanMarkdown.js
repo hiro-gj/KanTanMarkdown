@@ -768,7 +768,19 @@
 		});
 
 		// マークダウンレンダリング
-		previewer.innerHTML = marked(editor.value.replace(/<video\b([^>\n]*?\bsrc=["']attach:[^"']+["'][^>\n]*?)<\/video>/gi, "<video$1></video>"));
+		var rawMarkdownValue = editor.value;
+		var frontmatterHtml = "";
+		var bodyMarkdownValue = rawMarkdownValue;
+		var fmMod = (window.KantanModules && window.KantanModules.Frontmatter) ? window.KantanModules.Frontmatter : null;
+		if (fmMod && typeof fmMod.processMarkdownFrontmatter === "function") {
+			var showFmElem = document.getElementById("setting-show-frontmatter");
+			var fmRes = fmMod.processMarkdownFrontmatter(rawMarkdownValue, {
+				showFrontmatter: Boolean(showFmElem && showFmElem.checked)
+			});
+			frontmatterHtml = fmRes.frontmatterHtml;
+			bodyMarkdownValue = fmRes.bodyMarkdown;
+		}
+		previewer.innerHTML = frontmatterHtml + marked(bodyMarkdownValue.replace(/<video\b([^>\n]*?\bsrc=["']attach:[^"']+["'][^>\n]*?)<\/video>/gi, "<video$1></video>"));
 		
 		// GitHub Alerts のレンダリング適用
 		if (typeof GithubAlerts !== 'undefined') {
@@ -3140,6 +3152,10 @@
 		}
 	});
 
+	on("#setting-show-frontmatter", "change", function() {
+		doPreview();
+	});
+
 	function schedulePageBreakUpdate(reason) {
 		var gen = ++pageBreakGenerationId;
 		if (pageBreakRafId != null && typeof cancelAnimationFrame === "function") {
@@ -3284,13 +3300,30 @@
 		return false;
 	}
 
+	function getDirectTableRows(tableEl) {
+		var rows = [];
+		if (!tableEl || typeof tableEl.querySelectorAll !== "function") return rows;
+		var allTrs = tableEl.querySelectorAll("tr");
+		for (var i = 0; i < allTrs.length; i++) {
+			var tr = allTrs[i];
+			var p = tr.parentNode;
+			while (p && p.tagName && p.tagName.toUpperCase() !== "TABLE") {
+				p = p.parentNode;
+			}
+			if (p === tableEl) {
+				rows.push(tr);
+			}
+		}
+		return rows;
+	}
+
 	function collectMeasuredSubItems(blockEl, mDoc, baseTop) {
 		var items = [];
 		if (!blockEl || !mDoc) return items;
 		var tag = (blockEl.tagName || "").toUpperCase();
 
 		if (tag === "TABLE") {
-			var rows = blockEl.querySelectorAll("tr");
+			var rows = getDirectTableRows(blockEl);
 			for (var r = 0; r < rows.length; r++) {
 				var rRect = rows[r].getBoundingClientRect();
 				if (rRect.height > 0) {
@@ -3504,7 +3537,7 @@
 				var subItems = [];
 				var tag = (el.tagName || "").toUpperCase();
 				if (tag === "TABLE") {
-					var rows = el.querySelectorAll("tr");
+					var rows = getDirectTableRows(el);
 					for (var r = 0; r < rows.length; r++) {
 						var rBox = measureChildRectInBlock(rows[r], elTop, elRect, scaleFactor);
 						if (rBox) {

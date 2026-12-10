@@ -150,6 +150,10 @@
         if (showPbCb) {
             showPbCb.removeAttribute('checked');
         }
+        var showFmCb = queryById(doc, 'setting-show-frontmatter');
+        if (showFmCb) {
+            showFmCb.removeAttribute('checked');
+        }
         var kantanVerEl = queryById(doc, 'kantanVersion');
         if (kantanVerEl && typeof kantanVerEl.removeAttribute === 'function') {
             kantanVerEl.removeAttribute('data-embedded-version');

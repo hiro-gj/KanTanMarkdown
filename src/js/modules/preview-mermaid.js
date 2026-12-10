@@ -303,13 +303,29 @@
 
     function parseLinesForHeadingSync(str, length, tabSize) {
         var effectiveTabSize = Number(tabSize) || 8;
-        var text = (str || '').substring(0, length);
+        var fullStr = typeof str === 'string' ? str : '';
+        var fmLineCount = 0;
+        var fmMod = root.KantanModules && root.KantanModules.Frontmatter;
+        if (!fmMod && typeof require === 'function') {
+            try { fmMod = require('./frontmatter'); } catch (_) {}
+        }
+        if (fmMod && typeof fmMod.processMarkdownFrontmatter === 'function') {
+            var fmRes = fmMod.processMarkdownFrontmatter(fullStr, { showFrontmatter: false });
+            if (fmRes && fmRes.hasFrontmatter && fmRes.lineCount > 0) {
+                fmLineCount = fmRes.lineCount;
+            }
+        }
+        var text = fullStr.substring(0, length);
         var lines = text.split('\n');
         var newLines = [];
         var tildeCodeBlockFlag = false;
         var backQuoteCodeBlockFlag = false;
 
         for (var i = 0; i < lines.length; i++) {
+            if (i < fmLineCount) {
+                newLines.push('');
+                continue;
+            }
             var line = lines[i];
             line = line.replace(new RegExp('^ {' + effectiveTabSize + ',}.*'), '');
             line = line.replace(/^\t+.*/, '');
