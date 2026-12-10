@@ -63,6 +63,20 @@ function runTests() {
         assert.strictEqual(lines[3], '');
         assert.strictEqual(lines[5], '# Setext H2');
         assert.strictEqual(lines[7], '# HTML H3</h3>');
+
+        const fmMd = [
+            '---',
+            'title: Sample',
+            '# comment inside frontmatter',
+            'okf_version: "0.3"',
+            '---',
+            '# Real Heading'
+        ].join('\n');
+        const fmLines = PreviewMermaid.parseLinesForHeadingSync(fmMd, fmMd.length, 4);
+        assert.strictEqual(fmLines[0], '');
+        assert.strictEqual(fmLines[2], '');
+        assert.strictEqual(fmLines[3], '');
+        assert.strictEqual(fmLines[5], '# Real Heading');
     });
 
     test('PreviewMermaid.isMermaidLang, escapeMermaidHtml, and renderMermaidCodeFence handle case, Qiita titles, and HTML/XSS escaping', () => {
@@ -523,6 +537,9 @@ function runTests() {
                 if (id === 'setting-show-page-break') {
                     return { removeAttribute(attr) { if (attr === 'checked') showPbAttrRemoved = true; } };
                 }
+                if (id === 'setting-show-frontmatter') {
+                    return { removeAttribute(attr) { if (attr === 'checked') attrClearedCount++; } };
+                }
                 if (id === 'toolbar-toggle') {
                     return {
                         classList: {
@@ -536,7 +553,7 @@ function runTests() {
             }
         });
         assert.strictEqual(removedCount, 2);
-        assert.strictEqual(attrClearedCount, 3);
+        assert.strictEqual(attrClearedCount, 4);
         assert.strictEqual(showPbAttrRemoved, true);
         assert.strictEqual(toggleBlinkRemoved, true);
 

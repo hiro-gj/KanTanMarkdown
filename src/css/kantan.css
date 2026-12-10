@@ -972,3 +972,59 @@ body.dark #previewer {
         break-inside: avoid;
     }
 }
+
+/* YAMLフロントマター表（GitHub互換） */
+table.kantan-frontmatter {
+    width: auto;
+    max-width: 100%;
+    border-collapse: collapse;
+    margin: 0 0 20px 0;
+    color: var(--text, #1f2328);
+}
+table.kantan-frontmatter > tbody > tr {
+    background-color: var(--bg-preview, #ffffff);
+    border-top: 1px solid var(--border, #d1d9e0);
+}
+table.kantan-frontmatter > tbody > tr:nth-child(2n) {
+    background-color: var(--bg, #f6f8fa);
+}
+table.kantan-frontmatter > tbody > tr > th {
+    border: 1px solid var(--border, #d1d9e0);
+    padding: 6px 13px;
+    font-weight: 600;
+    text-align: center;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+table.kantan-frontmatter > tbody > tr > td {
+    border: 1px solid var(--border, #d1d9e0);
+    padding: 6px 13px;
+    text-align: left;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+table.kantan-frontmatter a {
+    color: var(--accent, #0969da);
+}
+table.kantan-frontmatter-subtable {
+    margin: 0 !important;
+    border-collapse: collapse;
+    max-width: 100%;
+}
+table.kantan-frontmatter-subtable tr {
+    background-color: transparent !important;
+    border: none;
+}
+table.kantan-frontmatter-subtable th,
+table.kantan-frontmatter-subtable td {
+    border: 1px solid var(--border, #d1d9e0);
+    padding: 4px 10px;
+    font-weight: normal;
+    text-align: left;
+}
+table.kantan-frontmatter-subtable th {
+    font-weight: 600;
+    text-align: center;
+}
+

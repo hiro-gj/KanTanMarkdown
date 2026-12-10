@@ -71,6 +71,7 @@ const EDITION_CONFIGS = {
 };
 
 const MODULE_FILES = [
+    'frontmatter.js',
     'preview-mermaid.js',
     'attachment-manager.js',
     'save-export.js',

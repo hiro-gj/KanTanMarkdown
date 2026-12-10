@@ -69,7 +69,7 @@ function runTests() {
         { file: 'ktm-new.html', minSizeKb: 8, maxSizeKb: 30 },
         { file: path.join('dist', 'ktm-dev.html'), minSizeKb: 300, maxSizeKb: 4500 },
         { file: path.join('dist', 'ktm-lite.html'), minSizeKb: 80, maxSizeKb: 280 },
-        { file: path.join('dist', 'ktm-std.html'), minSizeKb: 120, maxSizeKb: 300 },
+        { file: path.join('dist', 'ktm-std.html'), minSizeKb: 120, maxSizeKb: 320 },
         { file: path.join('dist', 'ktm-full.html'), minSizeKb: 300, maxSizeKb: 4500 },
         { file: path.join('dist', 'kantanUpdate.js'), minSizeKb: 300, maxSizeKb: 4500 }
     ];
@@ -224,7 +224,7 @@ function runTests() {
         const previewArtifacts = [
             { file: path.join('dist', 'preview', 'ktm-dev.html'), minSizeKb: 300, maxSizeKb: 4500, isHtml: true },
             { file: path.join('dist', 'preview', 'ktm-lite.html'), minSizeKb: 80, maxSizeKb: 280, isHtml: true },
-            { file: path.join('dist', 'preview', 'ktm-std.html'), minSizeKb: 120, maxSizeKb: 300, isHtml: true },
+            { file: path.join('dist', 'preview', 'ktm-std.html'), minSizeKb: 120, maxSizeKb: 320, isHtml: true },
             { file: path.join('dist', 'preview', 'ktm-full.html'), minSizeKb: 2500, maxSizeKb: 4500, isHtml: true },
             { file: path.join('dist', 'preview', 'kantanUpdate.js'), minSizeKb: 2500, maxSizeKb: 4500, isHtml: false }
         ];
@@ -673,7 +673,7 @@ function runTests() {
         const liteStat = fs.statSync(path.join(rootDir, 'dist', 'preview', 'ktm-lite.html'));
         const stdStat = fs.statSync(path.join(rootDir, 'dist', 'preview', 'ktm-std.html'));
         assert(liteStat.size <= 280 * 1024, `dist/preview/ktm-lite.html size (${liteStat.size} bytes) must not exceed 280 KB`);
-        assert(stdStat.size <= 300 * 1024, `dist/preview/ktm-std.html size (${stdStat.size} bytes) must not exceed 300 KB`);
+        assert(stdStat.size <= 320 * 1024, `dist/preview/ktm-std.html size (${stdStat.size} bytes) must not exceed 320 KB`);
     });
 
     // Test 16: Marked HTML-block & tag-boundary break fix embedded across all preview editions and kantanUpdate.js
@@ -686,6 +686,27 @@ function runTests() {
                 `dist/preview/${target} must embed installMarkedHtmlBreakFix`);
             assert(content.includes('maskInlineHtmlBoundaryNewlines'),
                 `dist/preview/${target} must embed maskInlineHtmlBoundaryNewlines`);
+        }
+    });
+
+    // Test 17: YAML frontmatter setting checkbox, parser module, and table CSS embedded across all preview editions and kantanUpdate.js
+    test('All preview editions and kantanUpdate.js embed #setting-show-frontmatter, Frontmatter module, and table styles', () => {
+        const ktmHtml = fs.readFileSync(path.join(rootDir, 'src', 'ktm.html'), 'utf-8');
+        assert(ktmHtml.includes('<label><input type="checkbox" id="setting-show-frontmatter"> YAMLフロントマターを表示する</label>'),
+            'src/ktm.html must include unchecked #setting-show-frontmatter checkbox');
+
+        const previewTargets = ['ktm-dev.html', 'ktm-lite.html', 'ktm-std.html', 'ktm-full.html', 'kantanUpdate.js'];
+        for (const target of previewTargets) {
+            const targetPath = path.join(rootDir, 'dist', 'preview', target);
+            const content = fs.readFileSync(targetPath, 'utf-8');
+            assert(content.includes('setting-show-frontmatter'),
+                `dist/preview/${target} must embed setting-show-frontmatter`);
+            assert(content.includes('processMarkdownFrontmatter'),
+                `dist/preview/${target} must embed processMarkdownFrontmatter`);
+            assert(content.includes('kantan-frontmatter'),
+                `dist/preview/${target} must embed kantan-frontmatter CSS/markup`);
+            assert(content.includes('getDirectTableRows'),
+                `dist/preview/${target} must embed getDirectTableRows for nested table page-break safety`);
         }
     });
 
