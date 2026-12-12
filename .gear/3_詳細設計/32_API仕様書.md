@@ -6,7 +6,9 @@
 | 関数 / イベント | 入力 | 出力・副作用 |
 | --- | --- | --- |
 | toKantanEditor(editor) | textarea | キー・履歴イベント登録 |
-| queuePreview() / doPreview() | DOMの原稿と設定 | 300ms後予約 / 即描画。prepreview・previewedイベント発火 |
+| queuePreview() / doPreview() | DOMの原稿と設定 | 300ms後予約 / 即描画開始。prepreview・previewedは同期、戻り値のPromiseは図の完了待ちに使用 |
+| KantanModules.Footnotes.render(markdown, marked) | フロントマター除外後の本文とパーサー | 本文と脚注一覧のHTML。脚注がなければ通常変換 |
+| PlantumlRenderer.render(previewer, getSource, schedule) / dispose() | full/devのプレビュー要素・抽出関数・再計測関数 | 図をローカルで順次描画するPromise / 破棄時は世代更新、通信ポートとiframeを閉じる |
 | GithubAlerts.render(container) | DOM | blockquoteを変換 |
 | addAttachFileElement(fileName,content,layerContent,trimInfo,insertImgTag) | 名前・Data URL・レイヤー・矩形JSON文字列・挿入フラグ | 添付li追加、重複名回避 |
 | showImportDialog(message,callback) | 説明・関数 | OKは{result:true,attach:boolean,markdown:boolean,css:boolean}、取消は{result:false} |

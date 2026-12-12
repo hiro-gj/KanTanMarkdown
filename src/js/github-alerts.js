@@ -187,13 +187,12 @@
                     var child = children[j];
 
                     if (child.nodeType === 1 && child.tagName.toLowerCase() === 'p') {
-                        // Normalize hard breaks to newlines; marked may use either form.
-                        var lines = child.innerHTML
-                            .replace(/<br\s*\/?>/gi, '\n')
-                            .split(/\r?\n/);
+                        // Keep the separators emitted by marked. Only the separator at
+                        // a marker boundary belongs to the marker, not the body.
+                        var lines = child.innerHTML.split(/(<br\s*\/?>(?:\r?\n)?|\r?\n)/i);
                         var paragraphLines = [];
 
-                        for (var k = 0; k < lines.length; k++) {
+                        for (var k = 0; k < lines.length; k += 2) {
                             var line = lines[k];
                             var marker = line.match(/^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]*(.*))?$/i);
 
@@ -206,7 +205,7 @@
                                         current = this.createBlockquote();
                                         replacements.push(current);
                                     }
-                                    this.appendParagraph(current, paragraphLines.join('\n'));
+                                    this.appendParagraph(current, paragraphLines.join(''));
                                 }
                                 paragraphLines = [];
 
@@ -218,6 +217,7 @@
                                     paragraphLines.push(marker[2]);
                                 }
                             } else {
+                                if (paragraphLines.length) paragraphLines.push(lines[k - 1]);
                                 paragraphLines.push(line);
                             }
                         }
@@ -227,7 +227,7 @@
                                 current = this.createBlockquote();
                                 replacements.push(current);
                             }
-                            this.appendParagraph(current, paragraphLines.join('\n'));
+                            this.appendParagraph(current, paragraphLines.join(''));
                         }
                     } else if (!(child.nodeType === 3 && child.nodeValue.trim() === '')) {
                         if (!current) {

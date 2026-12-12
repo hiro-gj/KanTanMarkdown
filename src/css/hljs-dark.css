@@ -1,0 +1,49 @@
+body.dark .hljs-comment,
+body.dark .hljs-quote,
+body.dark .hljs-meta {
+    color: #8b949e;
+}
+body.dark .hljs-keyword,
+body.dark .hljs-selector-tag,
+body.dark .hljs-subst {
+    color: #ff7b72;
+}
+body.dark .hljs-number,
+body.dark .hljs-literal,
+body.dark .hljs-variable,
+body.dark .hljs-template-variable,
+body.dark .hljs-tag .hljs-attr,
+body.dark .hljs-symbol,
+body.dark .hljs-bullet,
+body.dark .hljs-built_in,
+body.dark .hljs-builtin-name {
+    color: #79c0ff;
+}
+body.dark .hljs-string,
+body.dark .hljs-doctag,
+body.dark .hljs-regexp,
+body.dark .hljs-link {
+    color: #a5d6ff;
+}
+body.dark .hljs-title,
+body.dark .hljs-section,
+body.dark .hljs-selector-id {
+    color: #d2a8ff;
+}
+body.dark .hljs-type,
+body.dark .hljs-class .hljs-title {
+    color: #ffa657;
+}
+body.dark .hljs-tag,
+body.dark .hljs-name,
+body.dark .hljs-attribute {
+    color: #7ee787;
+}
+body.dark .hljs-deletion {
+    color: #ffdcd7;
+    background-color: rgba(248, 81, 73, 0.25);
+}
+body.dark .hljs-addition {
+    color: #aff5b4;
+    background-color: rgba(46, 160, 67, 0.25);
+}

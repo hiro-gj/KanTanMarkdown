@@ -75,6 +75,7 @@
 	}
 
 	function removeAllEvents() {
+		if (plantuml) plantuml.dispose();
 		if (typeof destroyPageBreakMeasurement === "function") {
 			destroyPageBreakMeasurement();
 		}
@@ -260,9 +261,16 @@
 	}
 
 	var markedRenderer = new marked.Renderer();
+	var previewModule = window.KantanModules.PreviewMermaid;
+	markedRenderer.listitem = previewModule.renderTaskListItem;
+	markedRenderer.list = previewModule.renderTaskListContainer;
 	var originalCodeRenderer = markedRenderer.code.bind(markedRenderer);
+	var plantuml = window.PlantumlRenderer;
 	markedRenderer.code = function (code, lang, escaped) {
-		if (isMermaidLang(lang) && typeof mermaid !== "undefined") {
+		if (plantuml && plantuml.isPlantumlLang(lang)) {
+			return '<div class="plantuml">' + previewModule.escapeMermaidHtml(code) + '</div>';
+		}
+		if (isMermaidLang(lang) && plantuml) {
 			return renderMermaidCodeFence(code, escaped);
 		}
 		return originalCodeRenderer(code, lang, escaped);
@@ -285,7 +293,7 @@
 		marked.setOptions({
 			renderer: markedRenderer,
 			highlight: function (code, lang) {
-				if (isMermaidLang(lang)) {
+				if (isMermaidLang(lang) || (plantuml && plantuml.isPlantumlLang(lang))) {
 					return code;
 				}
 				return hljs.highlightAuto(code, [lang]).value;
@@ -524,9 +532,6 @@
 			document.getElementById("btn-dark-mode").querySelector(".btn-text").innerText = "ライト";
 			setItem("dark-mode", "true");
 		}
-		if (typeof mermaid !== "undefined") {
-			doPreview();
-		}
 		doPreview();
 	});
 
@@ -751,8 +756,10 @@
 	
 	// 同期実行
 	function doPreview() {
+		var revision = {};
 		// prepreviewedイベントをディスパッチ
 		var previewer = document.getElementById("previewer");
+		previewer.previewRevision = revision;
 		var event = document.createEvent("Event");
 		event.initEvent("prepreview", true, true);
 		previewer.dispatchEvent(event);
@@ -780,7 +787,8 @@
 			frontmatterHtml = fmRes.frontmatterHtml;
 			bodyMarkdownValue = fmRes.bodyMarkdown;
 		}
-		previewer.innerHTML = frontmatterHtml + marked(bodyMarkdownValue.replace(/<video\b([^>\n]*?\bsrc=["']attach:[^"']+["'][^>\n]*?)<\/video>/gi, "<video$1></video>"));
+		bodyMarkdownValue = bodyMarkdownValue.replace(/<video\b([^>\n]*?\bsrc=["']attach:[^"']+["'][^>\n]*?)<\/video>/gi, "<video$1></video>");
+		previewer.innerHTML = frontmatterHtml + window.KantanModules.Footnotes.render(bodyMarkdownValue, marked);
 		
 		// GitHub Alerts のレンダリング適用
 		if (typeof GithubAlerts !== 'undefined') {
@@ -795,7 +803,7 @@
 			/@media\s+print\s*\{\s*\.mermaid,\s*\.mermaid-rendered\s*\{\s*page-break-inside:\s*avoid;\s*break-inside:\s*avoid;\s*max-width:\s*100%\s*!important;\s*\}\s*\.mermaid\s+svg,\s*\.mermaid-rendered\s+svg\s*\{\s*max-width:\s*100%\s*!important;\s*\}\s*\}/g,
 			'@media print {\n    .mermaid,\n    .mermaid-rendered {\n        page-break-inside: avoid;\n        break-inside: avoid;\n        max-width: 100% !important;\n    }\n    .mermaid svg,\n    .mermaid-rendered svg {\n        max-width: 100%;\n        height: auto;\n    }\n    .mermaid svg[aria-roledescription^="flowchart"],\n    .mermaid-rendered svg[aria-roledescription^="flowchart"],\n    .mermaid svg[aria-roledescription="sequence"],\n    .mermaid-rendered svg[aria-roledescription="sequence"],\n    .mermaid svg[aria-roledescription^="class"],\n    .mermaid-rendered svg[aria-roledescription^="class"],\n    .mermaid svg[aria-roledescription^="state"],\n    .mermaid-rendered svg[aria-roledescription^="state"],\n    .mermaid svg.statediagram,\n    .mermaid-rendered svg.statediagram {\n        zoom: 0.5;\n    }\n}'
 		);
-		previewerStyle.innerHTML = replacedCss;
+		previewerStyle.textContent = (plantuml ? plantuml.styles + "\n" : "") + replacedCss;
 		
 		// タイトル変更
 		var h1 = document.querySelector("h1");
@@ -1134,25 +1142,10 @@
 		return /^\s*(?:%%\{[\s\S]*?\}%%\s*|%%[^\r\n]*(?:\r?\n|$)\s*)*(?:gantt|pie)\b/i.test(source || "");
 	}
 
-		// シーケンス図
-		if (typeof Diagram !== "undefined") {
-			var sequences = document.getElementsByClassName("sequence");
-			for (var i = 0; i < sequences.length; i++) {
-				var sequence = sequences[i];
-				var sequenceSource = getDiagramSource(sequence);
-				try {
-					var diagram = Diagram.parse(sequenceSource);
-					sequence.innerHTML = "";
-					diagram.drawSVG(sequence, {theme: 'simple'});
-				} catch (e) {
-					// 1つの不正な図でプレビュー処理とUI初期化全体を停止させない
-					sequence.textContent = sequenceSource;
-					addClass(sequence, "diagram-error");
-					if (window.console && console.warn) {
-						console.warn("シーケンス図を描画できませんでした。", e);
-					}
-				}
-			}
+		// 従来の .sequence と Qiita 形式の両方を同じレンダラーへ渡す。
+		var diagramJobs = [];
+		if (plantuml) {
+			diagramJobs.push(plantuml.render(previewer, getDiagramSource, schedulePageBreakUpdate));
 		}
 		
 		// フローチャート
@@ -1177,7 +1170,20 @@
 		}
 
 		// Mermaid ダイアグラム（full / dev エディションのみ実行）
-		if (typeof mermaid !== "undefined") {
+		if (plantuml && previewer.querySelector(".mermaid, pre code.lang-mermaid, pre code.language-mermaid")) {
+			if (window.mermaid) {
+				diagramJobs.push(renderMermaidGroup());
+			} else {
+				diagramJobs.push(plantuml.loadMermaid().then(renderMermaidGroup).catch(function () {
+					if (previewer.previewRevision !== revision) return;
+					previewer.querySelectorAll(".mermaid").forEach(function (node) { node.classList.add("mermaid-error"); });
+					schedulePageBreakUpdate("mermaid-error");
+				}));
+			}
+		}
+		function renderMermaidGroup() {
+			if (previewer.previewRevision !== revision || !previewer.isConnected) return;
+			var mermaidJobs = [];
 			var isDark = document.body && document.body.classList.contains("dark");
 			var mermaidTheme = isDark ? "dark" : "default";
 			window.__kantanMermaidCache = window.__kantanMermaidCache || {};
@@ -1214,7 +1220,7 @@
 						container.classList.remove("mermaid-error");
 					} else if ((isAsyncDiagram || typeof mermaid.render !== "function") && typeof mermaid.renderAsync === "function") {
 						try {
-							mermaid.renderAsync(diagramId, renderSource, function (svgCode, bindFunctions) {
+							var job = mermaid.renderAsync(diagramId, renderSource, function (svgCode, bindFunctions) {
 								if (isMermaidErrorSvg(svgCode)) {
 									cleanupMermaidTempDom(diagramId);
 									container.textContent = mermaidSource;
@@ -1241,6 +1247,7 @@
 									console.warn("Mermaidを描画できませんでした。", mErr);
 								}
 							});
+							mermaidJobs.push(job);
 						} catch (mErr) {
 							cleanupMermaidTempDom(diagramId);
 							container.textContent = mermaidSource;
@@ -1294,6 +1301,8 @@
 					}
 				})(mi);
 			}
+			schedulePageBreakUpdate("mermaid-ready");
+			return Promise.all(mermaidJobs);
 		}
 		
 		// スクロールバーが最下部にある場合、更新後も最下部にする。
@@ -1307,6 +1316,7 @@
 		previewer.dispatchEvent(event);
 
 		syncToolbarToggleAttention();
+		return Promise.all(diagramJobs);
 	}
 	
 	function replaceAttachURL(str) {
@@ -2183,6 +2193,8 @@
 			toggleMode();
 		}
 		addClass(document.querySelector("body"), "initialState");
+		// toggleMode() runs doPreview(); dispose only after that last render.
+		if (plantuml) plantuml.dispose();
 		
 		/* ファイルの肥大化を防ぐため中身を消去 */
 		if (typeof destroyPageBreakMeasurement === "function") {
@@ -2968,10 +2980,19 @@
 	// --- 3. 書き出し（エクスポート） ---
 	on("#btn-export", "click", exportHTML);
 
-	function exportHTML() {
-		doPreview(); // 最新の状態で書き出し
+	async function exportHTML() {
+		clearTimeout(previewQueue);
+		var pending = doPreview();
+		var preview = document.getElementById("previewer");
+		var revision = preview.previewRevision;
+		await pending;
+		if (!preview.isConnected || preview.previewRevision !== revision) {
+			alert("プレビューが更新されました。再度書き出してください。");
+			return;
+		}
 		
 		var title = document.title.replace(/^\* /, "");
+		var safeTitle = previewModule.escapeMermaidHtml(title);
 		var previewerStyle = document.getElementById("previewerStyle").innerHTML;
 		var previewerClone = document.getElementById("previewer").cloneNode(true);
 		var exportInds = previewerClone.querySelectorAll("#kantan-page-break-overlay, .kantan-page-break-overlay, .page-break-indicator");
@@ -2991,7 +3012,7 @@
 		var html = '<!doctype html>\n<html lang="ja">\n<head>\n';
 		html += '<meta charset="utf-8">\n';
 		html += '<meta name="viewport" content="width=device-width, initial-scale=1.0">\n';
-		html += '<title>' + title + '</title>\n';
+		html += '<title>' + safeTitle + '</title>\n';
 		html += '<style>\n';
 		html += ':root {\n';
 		html += '    --bg: #f6f8fa;\n';
@@ -3070,10 +3091,11 @@
 		html += '    border-bottom: 1px solid var(--border);\n';
 		html += '    padding-bottom: 0.3em;\n';
 		html += '}\n';
+		html += document.getElementById("markdownExtensions").textContent + '\n';
 		html += previewerStyle + '\n';
 		html += '</style>\n';
 		html += '</head>\n';
-		html += '<body>\n';
+		html += document.body.classList.contains("dark") ? '<body class="dark">\n' : '<body>\n';
 		html += '<div id="wrapper">\n';
 		html += '    <div id="previewer">' + previewerContent + '</div>\n';
 		if (tocHtml !== "") {
@@ -3283,6 +3305,7 @@
 		if (el.classList) {
 			if (el.classList.contains("mermaid") ||
 				el.classList.contains("mermaid-rendered") ||
+				el.classList.contains("plantuml") ||
 				el.classList.contains("sequence") ||
 				el.classList.contains("flow") ||
 				el.classList.contains("kantan-video-print-thumb")) {
@@ -3646,6 +3669,9 @@
 			for (var imIdx = 0; imIdx < srcImgs.length && imIdx < cloneImgs.length; imIdx++) {
 				var sImg = srcImgs[imIdx];
 				var cImg = cloneImgs[imIdx];
+				// Inline diagrams already carry decoded width/height. Don't retain
+				// large SVG data URLs in the unbounded attachment dimension cache.
+				if (sImg.classList.contains("plantuml-img") && sImg.naturalWidth > 0) continue;
 				var cachedDim = (window.__kantanImageDimCache && sImg.src) ? window.__kantanImageDimCache[sImg.src] : null;
 				var nw = sImg.naturalWidth || (cachedDim ? cachedDim.w : 0);
 				var nh = sImg.naturalHeight || (cachedDim ? cachedDim.h : 0);

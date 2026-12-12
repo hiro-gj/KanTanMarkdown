@@ -102,6 +102,8 @@ const testSuites = [
     { name: 'Syntax Check', file: 'syntax-check.js' },
     { name: 'GitHub Alerts Parser', file: 'alerts-parser.test.js' },
     { name: 'Qiita Note Parser', file: 'qiita-note.test.js' },
+    { name: 'Footnotes & Task Lists', file: 'footnotes.test.js' },
+    { name: 'PlantUML', file: 'plantuml-parser.test.js' },
     { name: 'YAML Frontmatter Parser', file: 'frontmatter.test.js' },
     { name: 'Editor Logic', file: 'editor-logic.test.js' },
     { name: 'Mermaid Parser', file: 'mermaid-parser.test.js' },

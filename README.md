@@ -7,10 +7,24 @@
   - 「v3」より `Grunt` を撤去し、`npm scripts` ＋ Node.js ビルドスクリプト（`scripts/build.js`）＋ `esbuild` によるインメモリ高速ビルド構成へ移行しました。
 - UIや新ナビゲーションの刷新は「[kantan-md](https://kantan-md.pages.dev/)」を参考にさせていただきました。
   - GFMのAlertやMermaid記法は利用できます。
-- QiitaのNote記法も利用できるようにしました。
+- 全版で Qiita Note、タスクリスト（`- [ ]`・`- [x]`）、脚注（`本文[^a]` と別行の `[^a]: 説明`）に対応。チェック状態は原稿で変更します。GitHub Alert の本文も通常の改行設定に従います。
+- ダークモードではコード背景を切り替え、Standard 以上では `diff` の追加・削除行も色分けします。閲覧用 HTML には書き出し時の配色を引き継ぎます。
 - 同梱・依存するサードパーティ製コンポーネントおよびアートワークのライセンス情報は [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) を参照してください。
 - 「[GEAR.indigoBiz](https://github.com/hiro-gj/KanTanMarkdown/tree/master/.gear)」のコードベースのリバースエンジニアリングを起点とした仕様書生成。
 ---
+
+## PlantUML（Full・開発版）
+
+従来の `<div class="sequence">` と Qiita 形式のコードブロック（`plantuml` / `puml`、大小文字・`:タイトル` 可）を公式 JavaScript 版で描画します。両端の `@startuml` と `@enduml` は省略できます。旧エンジン固有の記法や見た目は一致しない場合があります。
+
+```plantuml
+利用者 -> エディタ: プレビュー
+エディタ --> 利用者: 図を表示
+```
+
+単一 HTML に PlantUML、テーマ、Viz.js と Mermaid を圧縮して内蔵し、図があるときにブラウザで展開します。図の外部送信、CDN、Java のインストールは不要です。外部画像・リンク・更新確認など、図以外の通信は別です。信頼できる原稿のみ開いてください。
+
+現行 Chrome を推奨（DecompressionStream、WebAssembly、Blob モジュールを使用）。外部ファイルの `!include`、追加の標準ライブラリや絵文字のダウンロードは行いません。図は 65,536 文字以内とし、描画失敗時は原文を表示します。印刷は図の表示後に行ってください。閲覧用の書き出しは図の完成を待ち、PlantUML の画像を埋め込みます。
 
 ## 🛠️ 最新のビルド・公開手順（Node.js + esbuild / Windows・OneDrive環境対応）
 

@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { gzipSync } = require('node:zlib');
 const cp = require('child_process');
 const esbuild = require('esbuild');
 const { updateKtmNewSizes } = require('./update-new-sizes');
@@ -72,6 +73,7 @@ const EDITION_CONFIGS = {
 
 const MODULE_FILES = [
     'frontmatter.js',
+    'footnotes.js',
     'preview-mermaid.js',
     'attachment-manager.js',
     'save-export.js',
@@ -105,6 +107,12 @@ function validateScriptSafety(code, label) {
     }
 }
 
+// Compress large engines only. The resulting script bodies survive both
+// editable HTML serialization and the updater's script recreation loop.
+function packEngine(source) {
+    return gzipSync(source.replace(/\r\n/g, '\n'), { level: 9 }).toString('base64');
+}
+
 function loadAndTransformAssets(rootDir, options = {}) {
     const needMinified = options.needMinified !== false;
     const srcDir = path.join(rootDir, 'src');
@@ -119,16 +127,28 @@ function loadAndTransformAssets(rootDir, options = {}) {
     const rawDrawerCss = readText(path.join('css', 'drawer.css'));
     const previewerCss = readText(path.join('css', 'previewer.css'));
     const hljsCss = readText(path.join('css', 'hljs.css'));
+    const extraCss = readText(path.join('css', 'markdown-extensions.css'));
+    const darkCss = readText(path.join('css', 'hljs-dark.css'));
+    const plantumlJs = readText(path.join('js', 'plantuml.js'));
+    const coreDir = path.dirname(require.resolve('@plantuml/core/package.json'));
+    const readCore = name => fs.readFileSync(path.join(coreDir, name), 'utf8');
+    const engineFiles = ['viz-global.js', 'themes.js', 'plantuml.js'].map(name => readCore(name).replace(/\r\n/g, '\n'));
+    const packedPlantuml = packEngine(JSON.stringify(engineFiles));
+    const license = readCore('LICENSE') + '\n/* Viz.js: Copyright (c) Michael Daines (MIT)\n' +
+        'Expat: Copyright (c) 1998-2000 Thai Open Source Software Center Ltd and Clark Cooper\n' +
+        'Copyright (c) 2001-2025 Expat maintainers (MIT, permission notice above)\n' +
+        'Graphviz 14.1.1 (EPL-2.0): source and license in THIRD_PARTY_NOTICES.md */';
+    validateScriptSafety(license, 'PlantUML license');
+    const bundlePlantuml = code => license + '\n' + code.replace('__KANTAN_PLANTUML_GZIP__', () => packedPlantuml);
 
     const vendorJs = {
         'js/marked.min.js': readText(path.join('js', 'marked.min.js')),
         'js/qiita_marker.js': readText(path.join('js', 'qiita_marker.js')),
         'js/highlight.min.js': readText(path.join('js', 'highlight.min.js')),
         'js/raphael.min.js': readText(path.join('js', 'raphael.min.js')),
-        'js/underscore.min.js': readText(path.join('js', 'underscore.min.js')),
-        'js/js-sequence-diagrams.min.js': readText(path.join('js', 'js-sequence-diagrams.min.js')),
+        'js/plantuml.js': bundlePlantuml(plantumlJs),
         'js/flowchart.min.js': readText(path.join('js', 'flowchart.min.js')),
-        'js/mermaid.min.js': readText(path.join('js', 'mermaid.min.js')),
+        'js/mermaid.min.js': 'window.KantanMermaidGzip="' + packEngine(readText(path.join('js', 'mermaid.min.js'))) + '";',
         'js/github-alerts.js': readText(path.join('js', 'github-alerts.js'))
     };
 
@@ -162,6 +182,10 @@ function loadAndTransformAssets(rootDir, options = {}) {
     const minKantanEditorJs = needMinified ? minifyJs(rawKantanEditorJs, 'kantanEditor.js') : rawKantanEditorJs;
     const minKantanDrawerJs = needMinified ? minifyJs(rawKantanDrawerJs, 'kantanDrawer.js') : rawKantanDrawerJs;
     const minKantanMarkdownJs = needMinified ? minifyJs(rawKantanMarkdownJs, 'kantanMarkdown.js') : rawKantanMarkdownJs;
+    const minPlantumlJs = bundlePlantuml(needMinified ? minifyJs(plantumlJs, 'plantuml.js') : plantumlJs);
+    const minAlertsJs = needMinified ? minifyJs(vendorJs['js/github-alerts.js'], 'github-alerts.js') : vendorJs['js/github-alerts.js'];
+    validateScriptSafety(minAlertsJs, 'github-alerts.js (minified)');
+    validateScriptSafety(minPlantumlJs, 'plantuml.js');
 
     if (needMinified) {
         validateScriptSafety(minKantanEditorJs, 'js/kantanEditor.js (minified)');
@@ -174,13 +198,16 @@ function loadAndTransformAssets(rootDir, options = {}) {
         kantanDrawerHtml,
         kantanVersion,
         kantanUpdateTemplate,
+        extraCss: minifyCss(extraCss, 'markdown-extensions.css'),
+        darkCss: minifyCss(darkCss, 'hljs-dark.css'),
         css: {
             raw: { 'css/kantan.css': rawKantanCss, 'css/drawer.css': rawDrawerCss, 'css/previewer.css': previewerCss, 'css/hljs.css': hljsCss },
             min: { 'css/kantan.css': minKantanCss, 'css/drawer.css': minDrawerCss, 'css/previewer.css': previewerCss, 'css/hljs.css': hljsCss }
         },
         js: {
             raw: { ...vendorJs, 'js/kantanEditor.js': rawKantanEditorJs, 'js/kantanDrawer.js': rawKantanDrawerJs, 'js/kantanMarkdown.js': rawKantanMarkdownJs },
-            min: { ...vendorJs, 'js/kantanEditor.js': minKantanEditorJs, 'js/kantanDrawer.js': minKantanDrawerJs, 'js/kantanMarkdown.js': minKantanMarkdownJs }
+            min: { ...vendorJs, 'js/plantuml.js': minPlantumlJs, 'js/github-alerts.js': minAlertsJs,
+                'js/kantanEditor.js': minKantanEditorJs, 'js/kantanDrawer.js': minKantanDrawerJs, 'js/kantanMarkdown.js': minKantanMarkdownJs }
         }
     };
 }
@@ -196,8 +223,7 @@ function assembleEditionHtml(config, assets) {
     if (!config.includeDiagrams) {
         const diagramScriptIds = [
             'raphaelJs',
-            'underscoreJs',
-            'jsSequenceDiagramsJs',
+            'plantumlJs',
             'flowchartJs',
             'mermaidJs'
         ];
@@ -211,6 +237,8 @@ function assembleEditionHtml(config, assets) {
         if (srcPath === 'kantanDrawer.html') return assets.kantanDrawerHtml;
         if (srcPath === 'kantanVersion.txt') return assets.kantanVersion;
         if (srcPath === 'css/hljs.css') return config.includeHighlight ? cssMap['css/hljs.css'] : '';
+        if (srcPath === 'css/markdown-extensions.css') return assets.extraCss;
+        if (srcPath === 'css/hljs-dark.css') return config.includeHighlight ? '/* START_DARK_HLJS */' + assets.darkCss + '/* END_DARK_HLJS */' : '';
         if (Object.prototype.hasOwnProperty.call(cssMap, srcPath)) return cssMap[srcPath];
         if (Object.prototype.hasOwnProperty.call(jsMap, srcPath)) return jsMap[srcPath];
         throw new Error(`Unknown inline source path: ${srcPath}`);
@@ -414,6 +442,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+    packEngine,
     EDITION_CONFIGS,
     MODULE_FILES,
     minifyCss,

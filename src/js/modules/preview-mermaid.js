@@ -481,7 +481,8 @@
         markedInstance.InlineLexer.prototype.output = function (src) {
             if (!this.options || !this.options.breaks ||
                 !markedInstance.InlineLexer.rules ||
-                this.rules !== markedInstance.InlineLexer.rules.breaks ||
+                (this.rules !== markedInstance.InlineLexer.rules.breaks &&
+                    Object.getPrototypeOf(this.rules) !== markedInstance.InlineLexer.rules.breaks) ||
                 typeof src !== 'string' ||
                 src.indexOf('\n') === -1 ||
                 src.indexOf('<') === -1) {
@@ -500,7 +501,26 @@
         return true;
     }
 
+    // Marked 0.3 wraps loose list items in a paragraph. Preserve all rendered
+    // inline markup and nested lists; only replace a leading task marker.
+    function renderTaskListItem(text) {
+        var marker = /^(<p>)?\[([ xX])\](?:[ \t]+|(?=<\/p>|<br\b|\n|$))/.exec(text);
+        if (!marker) return '<li>' + text + '</li>\n';
+        var checked = marker[2] === ' ' ? '' : ' checked';
+        return '<li class="task-list-item">' + (marker[1] || '') +
+            '<input type="checkbox" class="task-list-item-checkbox" disabled' + checked + '> ' +
+            text.slice(marker[0].length) + '</li>\n';
+    }
+
+    function renderTaskListContainer(body, ordered) {
+        var tag = ordered ? 'ol' : 'ul';
+        var attr = body.indexOf('<li class="task-list-item">') < 0 ? '' : ' class="contains-task-list"';
+        return '<' + tag + attr + '>\n' + body + '</' + tag + '>\n';
+    }
+
     var PreviewMermaidModule = {
+        renderTaskListItem: renderTaskListItem,
+        renderTaskListContainer: renderTaskListContainer,
         isMermaidLang: isMermaidLang,
         escapeMermaidHtml: escapeMermaidHtml,
         renderMermaidCodeFence: renderMermaidCodeFence,

@@ -1,0 +1,46 @@
+/* Also available when an update retains the document's previous custom CSS. */
+#previewer li.task-list-item {
+    list-style-type: none;
+}
+#previewer .task-list-item-checkbox {
+    margin: 0 0.4em 0.1em -1.4em;
+    vertical-align: middle;
+    accent-color: var(--accent);
+    print-color-adjust: exact;
+}
+#previewer .footnotes {
+    margin-top: 2em;
+    font-size: 0.9em;
+    color: var(--text-muted);
+}
+#previewer .footnote-ref a,
+#previewer .footnote-backref {
+    color: var(--accent);
+    text-decoration: none;
+}
+#previewer .footnotes li,
+#previewer .footnote-ref a {
+    scroll-margin-top: 4rem;
+}
+body.dark #previewer code,
+body.dark #previewer tt {
+    background-color: rgba(110, 118, 129, 0.25);
+    border-color: var(--border);
+    color: var(--text);
+}
+body.dark #previewer pre,
+body.dark #previewer .highlight pre,
+body.dark #previewer .hljs {
+    background-color: #161b22;
+    border-color: var(--border);
+    color: var(--text);
+}
+body.dark #previewer pre code,
+body.dark #previewer pre tt {
+    background-color: transparent;
+}
+@media print {
+    #kantan-plantuml-frame {
+        display: none !important;
+    }
+}

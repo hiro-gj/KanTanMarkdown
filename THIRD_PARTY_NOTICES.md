@@ -16,9 +16,9 @@ KanTanMarkdown は、以下のライセンスに基づきサードパーティ�
 | Bootstrap Icons | 8 inline SVGs (`src/ktm.html`) | MIT | `lite`, `std`, `full`, `dev`, `kantanUpdate.js` |
 | Highlight.js (+ github.com style) | 9.0.0 (`src/js/highlight.min.js`, `src/css/hljs.css`) | BSD-3-Clause | `std`, `full`, `dev`, `kantanUpdate.js` |
 | Raphaël (incl. Eve 0.4.2) | 2.1.4 (`src/js/raphael.min.js`) | MIT | `full`, `dev`, `kantanUpdate.js` |
-| Underscore.js | 1.4.4 (`src/js/underscore.min.js`) | MIT | `full`, `dev`, `kantanUpdate.js` |
-| js-sequence-diagrams (incl. Jison & Daniel font) | 1.0.6 (`src/js/js-sequence-diagrams.min.js`) | BSD-2-Clause / MIT / Freeware | `full`, `dev`, `kantanUpdate.js` |
 | flowchart.js | 1.6.1 (`src/js/flowchart.min.js`) | MIT | `full`, `dev`, `kantanUpdate.js` |
+| PlantUML (TeaVM JS, themes) | `@plantuml/core` 1.2026.10 | MIT | `full`, `dev`, `kantanUpdate.js` |
+| Viz.js / Graphviz / Expat | `viz-global.js` 3.24.0 / Graphviz 14.1.1 | MIT / EPL-2.0 / MIT | `full`, `dev`, `kantanUpdate.js` |
 | Mermaid | 9.4.3 (`src/js/mermaid.min.js`) | MIT | `full`, `dev`, `kantanUpdate.js` |
 
 ### `src/js/mermaid.min.js` (v9.4.3) 内部バンドル依存 (Bundled dependencies inside `src/js/mermaid.min.js`)
@@ -307,7 +307,44 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Underscore.js
+### PlantUML、Viz.js、Graphviz、Expat
+
+公式 [PlantUML](https://github.com/plantuml/plantuml) の MIT 版 `@plantuml/core` より `plantuml.js`、`themes.js`、`viz-global.js` を同梱します。PlantUML の配布元の LICENSE はビルド成果物にも含めています。
+
+Viz.js が含む Graphviz は EPL-2.0（条文は下記 elkjs 節と同じ）です。対応するソースは [Graphviz 14.1.1](https://gitlab.com/graphviz/graphviz/-/tree/14.1.1) および [Viz.js](https://github.com/mdaines/viz-js) から入手できます。EPL-2.0 は当該コンポーネントに適用されます。
+
+```text
+PlantUML: (C) Copyright 2009-2024, Arnaud Roques
+Themes (c) by Brett Schwarz
+Viz.js: Copyright (c) Michael Daines
+Expat: Copyright (c) 1998-2000 Thai Open Source Software Center Ltd and Clark Cooper
+Copyright (c) 2001-2025 Expat maintainers
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be included
+in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### シーケンス図の移行と旧配布版のライセンス
+
+新しい full / dev と更新用 JS は、公式 JavaScript 版 PlantUML を内包し、ブラウザ内で描画します。移行前に配布した単一 HTML と更新用 JS に含まれる次の 2 コンポーネントについては、旧配布版の表示を保持します。
+
+### Underscore.js（旧配布版のみ）
 
 - ライセンス: MIT
 - リポジトリ: https://github.com/jashkenas/underscore (`src/js/underscore.min.js` 内 v1.4.4)
@@ -337,7 +374,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### js-sequence-diagrams (Jison パーサーおよび Daniel フォントを含む)
+### js-sequence-diagrams (Jison パーサーおよび Daniel フォントを含む、旧配布版のみ)
 
 - ライセンス: BSD-2-Clause (Simplified BSD License)
 - リポジトリ: https://github.com/bramp/js-sequence-diagrams (`src/js/js-sequence-diagrams.min.js` 内 v1.0.6)

@@ -13,6 +13,7 @@
     "test": "node .tests/run-tests.js"
   },
   "devDependencies": {
+    "@plantuml/core": "1.2026.10",
     "esbuild": "^0.25.0"
   }
 }

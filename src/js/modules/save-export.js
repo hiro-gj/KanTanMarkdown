@@ -125,6 +125,7 @@
     function cleanupTemporaryDomForSave(doc) {
         if (!doc || typeof doc.querySelectorAll !== 'function') return;
         var tempSelectors = [
+            '#kantan-plantuml-frame',
             '#kantan-print-measure-frame',
             '.kantan-print-measure-frame',
             '#kantan-page-break-overlay',
