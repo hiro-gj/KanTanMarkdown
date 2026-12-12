@@ -225,6 +225,23 @@ function runTests() {
         assert(container.childNodes[1].className.includes('markdown-alert-warning'));
     });
 
+    for (const [input, expected] of [
+        ['[!NOTE]<br>one<br>two<br><br>four', ['one<br>two<br><br>four']],
+        ['[!TIP]\nsoft\nline<br>hard', ['soft\nline<br>hard']],
+        ['[!IMPORTANT] first<br/>second', ['first<br/>second']],
+        ['before<br>text<br>[!NOTE]<br>a<br>b<br>[!CAUTION]\nc\nd', ['before<br>text', 'a<br>b', 'c\nd']],
+        ['[!WARNING]<br>\n<strong>A</strong><br>\n<code>B</code>', ['<strong>A</strong><br>\n<code>B</code>']]
+    ]) {
+        test('Preserves alert line separators: ' + JSON.stringify(input), () => {
+            const container = new MockElement('div');
+            const quote = container.appendChild(new MockElement('blockquote'));
+            quote.appendChild(new MockElement('p')).innerHTML = input;
+            GithubAlerts.render(container);
+            GithubAlerts.render(container);
+            assert.deepStrictEqual(container.childNodes.map(block => block.childNodes.at(-1).innerHTML), expected);
+        });
+    }
+
     test('Preserves standard blockquotes that do not match alert syntax', () => {
         const container = new MockElement('div');
         const bq = new MockElement('blockquote');

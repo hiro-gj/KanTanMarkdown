@@ -71,6 +71,7 @@ kantanUpdate({
 		// liteエディションではhljsのcssを消す
 		var newHtml = this.ktmString;
 		if (kantanEdition == "lite") {
+			newHtml = newHtml.replace(/\/\* START_DARK_HLJS \*\/[\s\S]*?\/\* END_DARK_HLJS \*\//, "");
 			newHtml = newHtml.replace(/\/\* START_HLJS_CSS \*\/[\s|\S]+\/\* END_HLJS_CSS \*\//, "");
 		}
 
@@ -98,15 +99,13 @@ kantanUpdate({
 			if (kantanEdition == "lite" &&
 					(  (scriptElement.id == "highlightJs")
 					|| (scriptElement.id == "raphaelJs")
-					|| (scriptElement.id == "underscoreJs")
-					|| (scriptElement.id == "jsSequenceDiagramsJs")
+					|| (scriptElement.id == "plantumlJs")
 					|| (scriptElement.id == "flowchartJs")
 					|| (scriptElement.id == "mermaidJs") )) {
 				continue;
 			} else if (kantanEdition == "std" && 
 					(  (scriptElement.id == "raphaelJs")
-					|| (scriptElement.id == "underscoreJs")
-					|| (scriptElement.id == "jsSequenceDiagramsJs")
+					|| (scriptElement.id == "plantumlJs")
 					|| (scriptElement.id == "flowchartJs")
 					|| (scriptElement.id == "mermaidJs") )) {
 				continue;

@@ -21,12 +21,13 @@ const filesToCheck = [
     path.join('src', 'js', 'flowchart.min.js'),
     path.join('src', 'js', 'github-alerts.js'),
     path.join('src', 'js', 'highlight.min.js'),
-    path.join('src', 'js', 'js-sequence-diagrams.min.js'),
+    path.join('src', 'js', 'plantuml.js'),
     path.join('src', 'js', 'kantanDrawer.js'),
     path.join('src', 'js', 'kantanEditor.js'),
     path.join('src', 'js', 'kantanMarkdown.js'),
     path.join('src', 'js', 'qiita_marker.js'),
     path.join('src', 'js', 'modules', 'frontmatter.js'),
+    path.join('src', 'js', 'modules', 'footnotes.js'),
     path.join('src', 'js', 'modules', 'preview-mermaid.js'),
     path.join('src', 'js', 'modules', 'attachment-manager.js'),
     path.join('src', 'js', 'modules', 'save-export.js'),
@@ -34,8 +35,7 @@ const filesToCheck = [
     path.join('src', 'js', 'modules', 'update-init.js'),
     path.join('src', 'js', 'marked.min.js'),
     path.join('src', 'js', 'mermaid.min.js'),
-    path.join('src', 'js', 'raphael.min.js'),
-    path.join('src', 'js', 'underscore.min.js')
+    path.join('src', 'js', 'raphael.min.js')
 ];
 
 let passCount = 0;
