@@ -145,9 +145,8 @@ function loadAndTransformAssets(rootDir, options = {}) {
         'js/marked.min.js': readText(path.join('js', 'marked.min.js')),
         'js/qiita_marker.js': readText(path.join('js', 'qiita_marker.js')),
         'js/highlight.min.js': readText(path.join('js', 'highlight.min.js')),
-        'js/raphael.min.js': readText(path.join('js', 'raphael.min.js')),
         'js/plantuml.js': bundlePlantuml(plantumlJs),
-        'js/flowchart.min.js': readText(path.join('js', 'flowchart.min.js')),
+        'js/flowchart-to-mermaid.js': readText(path.join('js', 'flowchart-to-mermaid.js')),
         'js/mermaid.min.js': 'window.KantanMermaidGzip="' + packEngine(readText(path.join('js', 'mermaid.min.js'))) + '";',
         'js/github-alerts.js': readText(path.join('js', 'github-alerts.js'))
     };
@@ -183,7 +182,11 @@ function loadAndTransformAssets(rootDir, options = {}) {
     const minKantanDrawerJs = needMinified ? minifyJs(rawKantanDrawerJs, 'kantanDrawer.js') : rawKantanDrawerJs;
     const minKantanMarkdownJs = needMinified ? minifyJs(rawKantanMarkdownJs, 'kantanMarkdown.js') : rawKantanMarkdownJs;
     const minPlantumlJs = bundlePlantuml(needMinified ? minifyJs(plantumlJs, 'plantuml.js') : plantumlJs);
+    const minFlowchartToMermaidJs = needMinified
+        ? minifyJs(vendorJs['js/flowchart-to-mermaid.js'], 'flowchart-to-mermaid.js')
+        : vendorJs['js/flowchart-to-mermaid.js'];
     const minAlertsJs = needMinified ? minifyJs(vendorJs['js/github-alerts.js'], 'github-alerts.js') : vendorJs['js/github-alerts.js'];
+    validateScriptSafety(minFlowchartToMermaidJs, 'flowchart-to-mermaid.js (minified)');
     validateScriptSafety(minAlertsJs, 'github-alerts.js (minified)');
     validateScriptSafety(minPlantumlJs, 'plantuml.js');
 
@@ -206,7 +209,7 @@ function loadAndTransformAssets(rootDir, options = {}) {
         },
         js: {
             raw: { ...vendorJs, 'js/kantanEditor.js': rawKantanEditorJs, 'js/kantanDrawer.js': rawKantanDrawerJs, 'js/kantanMarkdown.js': rawKantanMarkdownJs },
-            min: { ...vendorJs, 'js/plantuml.js': minPlantumlJs, 'js/github-alerts.js': minAlertsJs,
+            min: { ...vendorJs, 'js/plantuml.js': minPlantumlJs, 'js/flowchart-to-mermaid.js': minFlowchartToMermaidJs, 'js/github-alerts.js': minAlertsJs,
                 'js/kantanEditor.js': minKantanEditorJs, 'js/kantanDrawer.js': minKantanDrawerJs, 'js/kantanMarkdown.js': minKantanMarkdownJs }
         }
     };
@@ -222,9 +225,8 @@ function assembleEditionHtml(config, assets) {
     }
     if (!config.includeDiagrams) {
         const diagramScriptIds = [
-            'raphaelJs',
             'plantumlJs',
-            'flowchartJs',
+            'flowchartToMermaidJs',
             'mermaidJs'
         ];
         for (const scriptId of diagramScriptIds) {
