@@ -9,6 +9,7 @@
 | queuePreview() / doPreview() | DOMの原稿と設定 | 300ms後予約 / 即描画開始。prepreview・previewedは同期、戻り値のPromiseは図の完了待ちに使用 |
 | KantanModules.Footnotes.render(markdown, marked) | フロントマター除外後の本文とパーサー | 本文と脚注一覧のHTML。脚注がなければ通常変換 |
 | PlantumlRenderer.render(previewer, getSource, schedule) / dispose() | full/devのプレビュー要素・抽出関数・再計測関数 | 図をローカルで順次描画するPromise / 破棄時は世代更新、通信ポートとiframeを閉じる |
+| FlowchartToMermaid.wrapToMermaid(input, options) / isFlowchartJs(input) / isMermaidSource(src) | full/devの `.flow` 原文または図定義文字列 | 2段階解析・連番ID・安全URL/target検証・50,000文字上限を適用し、`%%{init}%%` 付き Mermaid 構文へ変換（既存 Mermaid は素通し、不正構文は例外送出） |
 | GithubAlerts.render(container) | DOM | blockquoteを変換 |
 | addAttachFileElement(fileName,content,layerContent,trimInfo,insertImgTag) | 名前・Data URL・レイヤー・矩形JSON文字列・挿入フラグ | 添付li追加、重複名回避 |
 | showImportDialog(message,callback) | 説明・関数 | OKは{result:true,attach:boolean,markdown:boolean,css:boolean}、取消は{result:false} |

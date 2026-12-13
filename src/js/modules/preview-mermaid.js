@@ -64,7 +64,8 @@
         if (!svgCode || typeof svgCode !== 'string') return true;
         return svgCode.indexOf('aria-roledescription="error"') !== -1 ||
             svgCode.indexOf('class="error-text"') !== -1 ||
-            svgCode.indexOf('Syntax error in graph') !== -1;
+            svgCode.indexOf('Syntax error in graph') !== -1 ||
+            svgCode.indexOf('Maximum text size in diagram exceeded') !== -1;
     }
 
     function cleanupMermaidTempDom(id, doc, previewer) {

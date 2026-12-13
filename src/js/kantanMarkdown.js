@@ -1100,7 +1100,8 @@
 		if (!svgCode || typeof svgCode !== "string") return true;
 		return svgCode.indexOf('aria-roledescription="error"') !== -1 ||
 			svgCode.indexOf('class="error-text"') !== -1 ||
-			svgCode.indexOf('Syntax error in graph') !== -1;
+			svgCode.indexOf('Syntax error in graph') !== -1 ||
+			svgCode.indexOf('Maximum text size in diagram exceeded') !== -1;
 	}
 
 	function cleanupMermaidTempDom(id) {
@@ -1148,35 +1149,34 @@
 			diagramJobs.push(plantuml.render(previewer, getDiagramSource, schedulePageBreakUpdate));
 		}
 		
-		// フローチャート
-		if (typeof flowchart !== "undefined") {
-			var flows = document.getElementsByClassName("flow");
-			for (var i = 0; i < flows.length; i++) {
-				var flow = flows[i];
-				var flowSource = getDiagramSource(flow);
-				try {
-					var diagram = flowchart.parse(flowSource);
-					flow.innerHTML = "";
-					diagram.drawSVG(flow);
-				} catch (e) {
-					// 旧flowchart.jsが循環経路などで失敗しても、他の機能は継続する
-					flow.textContent = flowSource;
-					addClass(flow, "diagram-error");
-					if (window.console && console.warn) {
-						console.warn("フローチャートを描画できませんでした。", e);
-					}
-				}
+		function hardenMermaidLinks(container) {
+			if (!container || typeof container.querySelectorAll !== "function") return;
+			var links = container.querySelectorAll('a[target="_blank"]');
+			for (var li = 0; li < links.length; li++) {
+				links[li].setAttribute("rel", "noopener noreferrer");
 			}
 		}
 
-		// Mermaid ダイアグラム（full / dev エディションのみ実行）
-		if (plantuml && previewer.querySelector(".mermaid, pre code.lang-mermaid, pre code.language-mermaid")) {
+		function isNestedFlowElement(node) {
+			if (!node || !node.classList || !node.classList.contains("flow")) return false;
+			return Boolean(node.closest && node.closest("pre, code, .mermaid, .plantuml"));
+		}
+
+		// フローチャート（.flow）および Mermaid ダイアグラム（full / dev エディションのみ実行）
+		var mermaidSelector = ".mermaid, .flow, pre code.lang-mermaid, pre code.language-mermaid";
+		if (plantuml && previewer.querySelector(mermaidSelector)) {
 			if (window.mermaid) {
 				diagramJobs.push(renderMermaidGroup());
 			} else {
 				diagramJobs.push(plantuml.loadMermaid().then(renderMermaidGroup).catch(function () {
 					if (previewer.previewRevision !== revision) return;
-					previewer.querySelectorAll(".mermaid").forEach(function (node) { node.classList.add("mermaid-error"); });
+					previewer.querySelectorAll(".mermaid, .flow").forEach(function (node) {
+						if (isNestedFlowElement(node)) return;
+						node.classList.add("mermaid-error");
+						if (node.classList.contains("flow")) {
+							node.classList.add("diagram-error");
+						}
+					});
 					schedulePageBreakUpdate("mermaid-error");
 				}));
 			}
@@ -1199,16 +1199,51 @@
 				}
 			}
 
-			var mermaidNodes = previewer.querySelectorAll(".mermaid, pre code.lang-mermaid, pre code.language-mermaid");
+			var flowchartWrapper = window.FlowchartToMermaid;
+			var maxMermaidTextSize = (flowchartWrapper && flowchartWrapper.MAX_OUTPUT_LENGTH) ? flowchartWrapper.MAX_OUTPUT_LENGTH : 50000;
+			var mermaidNodes = previewer.querySelectorAll(mermaidSelector);
 			for (var mi = 0; mi < mermaidNodes.length; mi++) {
 				(function (mi) {
 					var node = mermaidNodes[mi];
+					if (!node.isConnected || isNestedFlowElement(node)) return;
 					var container = node;
 					if (node.tagName.toLowerCase() === "code") {
 						container = node.closest("pre") || node;
 					}
+					var isLegacyFlow = node.classList && node.classList.contains("flow");
 					var mermaidSource = getDiagramSource(node);
-					var renderSource = normalizeMermaidText(mermaidSource);
+					var wrapped = { converted: false, mermaid: mermaidSource };
+					try {
+						if (flowchartWrapper && typeof flowchartWrapper.wrapToMermaid === "function") {
+							wrapped = flowchartWrapper.wrapToMermaid(mermaidSource);
+						}
+					} catch (wrapErr) {
+						container.textContent = mermaidSource;
+						container.classList.add("mermaid-error");
+						if (isLegacyFlow) container.classList.add("diagram-error");
+						container.classList.remove("mermaid-rendered");
+						if (window.console && console.warn) {
+							console.warn("フローチャートを変換できませんでした。", wrapErr);
+						}
+						return;
+					}
+					if (isLegacyFlow && !wrapped.converted && !(flowchartWrapper && typeof flowchartWrapper.isMermaidSource === "function" && flowchartWrapper.isMermaidSource(mermaidSource))) {
+						container.textContent = mermaidSource;
+						container.classList.add("diagram-error", "mermaid-error");
+						container.classList.remove("mermaid-rendered");
+						return;
+					}
+					var renderSource = normalizeMermaidText(wrapped.mermaid);
+					if (renderSource.length > maxMermaidTextSize) {
+						container.textContent = mermaidSource;
+						container.classList.add("mermaid-error");
+						if (isLegacyFlow) container.classList.add("diagram-error");
+						container.classList.remove("mermaid-rendered");
+						if (window.console && console.warn) {
+							console.warn("図のテキストサイズが上限(50,000文字)を超えています。");
+						}
+						return;
+					}
 					var diagramId = "kantan-mermaid-" + Date.now() + "-" + mi;
 					var cacheKey = mermaidTheme + "\n" + renderSource;
 					var isAsyncDiagram = isAsyncMermaidDiagram(renderSource);
@@ -1217,7 +1252,8 @@
 					if (window.__kantanMermaidCache[cacheKey] && !isMermaidErrorSvg(window.__kantanMermaidCache[cacheKey])) {
 						container.innerHTML = window.__kantanMermaidCache[cacheKey];
 						container.classList.add("mermaid-rendered");
-						container.classList.remove("mermaid-error");
+						container.classList.remove("mermaid-error", "diagram-error");
+						hardenMermaidLinks(container);
 					} else if ((isAsyncDiagram || typeof mermaid.render !== "function") && typeof mermaid.renderAsync === "function") {
 						try {
 							var job = mermaid.renderAsync(diagramId, renderSource, function (svgCode, bindFunctions) {
@@ -1225,16 +1261,18 @@
 									cleanupMermaidTempDom(diagramId);
 									container.textContent = mermaidSource;
 									container.classList.add("mermaid-error");
+									if (isLegacyFlow) container.classList.add("diagram-error");
 									container.classList.remove("mermaid-rendered");
 									return;
 								}
 								window.__kantanMermaidCache[cacheKey] = svgCode;
 								container.innerHTML = svgCode;
 								container.classList.add("mermaid-rendered");
-								container.classList.remove("mermaid-error");
+								container.classList.remove("mermaid-error", "diagram-error");
 								if (typeof bindFunctions === "function") {
 									bindFunctions(container);
 								}
+								hardenMermaidLinks(container);
 								if (typeof schedulePageBreakUpdate === "function") {
 									schedulePageBreakUpdate("mermaid-async");
 								}
@@ -1242,6 +1280,7 @@
 								cleanupMermaidTempDom(diagramId);
 								container.textContent = mermaidSource;
 								container.classList.add("mermaid-error");
+								if (isLegacyFlow) container.classList.add("diagram-error");
 								container.classList.remove("mermaid-rendered");
 								if (window.console && console.warn) {
 									console.warn("Mermaidを描画できませんでした。", mErr);
@@ -1252,6 +1291,7 @@
 							cleanupMermaidTempDom(diagramId);
 							container.textContent = mermaidSource;
 							container.classList.add("mermaid-error");
+							if (isLegacyFlow) container.classList.add("diagram-error");
 							container.classList.remove("mermaid-rendered");
 							if (window.console && console.warn) {
 								console.warn("Mermaidを描画できませんでした。", mErr);
@@ -1274,16 +1314,18 @@
 									cleanupMermaidTempDom(diagramId);
 									container.textContent = mermaidSource;
 									container.classList.add("mermaid-error");
+									if (isLegacyFlow) container.classList.add("diagram-error");
 									container.classList.remove("mermaid-rendered");
 									return;
 								}
 								window.__kantanMermaidCache[cacheKey] = svgCode;
 								container.innerHTML = svgCode;
 								container.classList.add("mermaid-rendered");
-								container.classList.remove("mermaid-error");
+								container.classList.remove("mermaid-error", "diagram-error");
 								if (typeof bindFunctions === "function") {
 									bindFunctions(container);
 								}
+								hardenMermaidLinks(container);
 							}, container);
 						} catch (mErr) {
 							if (isWidthSensitiveDiagram) {
@@ -1293,6 +1335,7 @@
 							cleanupMermaidTempDom(diagramId);
 							container.textContent = mermaidSource;
 							container.classList.add("mermaid-error");
+							if (isLegacyFlow) container.classList.add("diagram-error");
 							container.classList.remove("mermaid-rendered");
 							if (window.console && console.warn) {
 								console.warn("Mermaidを描画できませんでした。", mErr);

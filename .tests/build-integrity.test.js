@@ -710,22 +710,22 @@ function runTests() {
         }
     });
 
-    test('Preview and update include the right extensions without the legacy sequence engine', () => {
+    test('Preview and update include the right extensions without the legacy sequence or flowchart engines', () => {
         const dir = path.join(rootDir, 'dist', 'preview');
         for (const edition of ['lite', 'std', 'full', 'dev']) {
             const html = fs.readFileSync(path.join(dir, `ktm-${edition}.html`), 'utf8');
             const diagrams = edition === 'dev' || edition === 'full';
             assert.equal(html.includes('id="plantumlJs"'), diagrams);
-            assert.equal(html.includes('id="flowchartJs"'), diagrams);
-            assert.equal(html.includes('id="raphaelJs"'), diagrams);
+            assert.equal(html.includes('id="flowchartToMermaidJs"'), diagrams);
             assert.equal(html.includes('body.dark .hljs-addition'), edition !== 'lite');
-            assert(!/jsSequenceDiagramsJs|underscoreJs|KANTAN_PLANTUML_SERVER_URL|\/plantuml\/svg\//.test(html));
+            assert(!/jsSequenceDiagramsJs|underscoreJs|flowchartJs|raphaelJs|KANTAN_PLANTUML_SERVER_URL|\/plantuml\/svg\//.test(html));
             for (const token of ['footnote-ref', 'footnote-backref', 'task-list-item-checkbox',
                 'markdownExtensions', 'body.dark #previewer pre']) assert(html.includes(token), edition + ': ' + token);
         }
         const update = fs.readFileSync(path.join(dir, 'kantanUpdate.js'), 'utf8');
         assert.equal((update.match(/scriptElement.id == "plantumlJs"/g) || []).length, 2);
-        assert(!/jsSequenceDiagramsJs|underscoreJs/.test(update));
+        assert.equal((update.match(/scriptElement.id == "flowchartToMermaidJs"/g) || []).length, 2);
+        assert(!/jsSequenceDiagramsJs|underscoreJs|flowchartJs|raphaelJs/.test(update));
         assert(update.includes('footnote-ref') && update.includes('task-list-item-checkbox'));
     });
 

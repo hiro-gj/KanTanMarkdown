@@ -26,6 +26,13 @@
 
 現行 Chrome を推奨（DecompressionStream、WebAssembly、Blob モジュールを使用）。外部ファイルの `!include`、追加の標準ライブラリや絵文字のダウンロードは行いません。図は 65,536 文字以内とし、描画失敗時は原文を表示します。印刷は図の表示後に行ってください。閲覧用の書き出しは図の完成を待ち、PlantUML の画像を埋め込みます。
 
+## フローチャート（Full・開発版）
+
+従来の `<div class="flow">`（flowchart.js 記法）は、内蔵の変換ラッパーにより Mermaid 記法へ自動変換して描画します（旧 `flowchart.js` / `Raphaël` は撤去済み）。新規作成時は GitHub や Qiita でもそのまま描画できる ```` ```mermaid ```` 記法の利用を推奨します。
+
+- 互換範囲：主要ノード型（`start`, `end`, `operation`, `subroutine`, `condition`, `inputoutput`, `input`, `output`, `parallel`）・分岐ラベル・循環経路・`:>` リンク（安全のため `http://` / `https://` のみ有効）に対応します。`flowstate` 装飾や `:$func` コールバック等の一部固有機能は再現されません。
+- 制約：`<div class="flow">` は生 HTML ブロックとして解析されるため、ラベル内の山括弧タグや Markdown 装飾は制限を受けます。また図のテキスト上限は Mermaid に準拠し 50,000 文字以内です。不正構文時は原文を表示して継続します。
+
 ## 🛠️ 最新のビルド・公開手順（Node.js + esbuild / Windows・OneDrive環境対応）
 
 「v3」より `Grunt` を撤去し、`npm scripts` ＋ Node.js ビルドスクリプト（`scripts/build.js`）＋ `esbuild` によるインメモリ高速ビルド構成へ移行しました。配布物は引き続きオフラインで動作する単一HTMLツールです。

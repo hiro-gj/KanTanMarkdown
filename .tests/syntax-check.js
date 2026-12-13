@@ -18,7 +18,7 @@ const filesToCheck = [
     path.join('scripts', 'promote-release.js'),
     path.join('scripts', 'update-new-sizes.js'),
     path.join('src', 'kantanUpdate.js'),
-    path.join('src', 'js', 'flowchart.min.js'),
+    path.join('src', 'js', 'flowchart-to-mermaid.js'),
     path.join('src', 'js', 'github-alerts.js'),
     path.join('src', 'js', 'highlight.min.js'),
     path.join('src', 'js', 'plantuml.js'),
@@ -34,8 +34,7 @@ const filesToCheck = [
     path.join('src', 'js', 'modules', 'settings-ui.js'),
     path.join('src', 'js', 'modules', 'update-init.js'),
     path.join('src', 'js', 'marked.min.js'),
-    path.join('src', 'js', 'mermaid.min.js'),
-    path.join('src', 'js', 'raphael.min.js')
+    path.join('src', 'js', 'mermaid.min.js')
 ];
 
 let passCount = 0;

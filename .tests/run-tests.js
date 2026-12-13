@@ -106,6 +106,7 @@ const testSuites = [
     { name: 'PlantUML', file: 'plantuml-parser.test.js' },
     { name: 'YAML Frontmatter Parser', file: 'frontmatter.test.js' },
     { name: 'Editor Logic', file: 'editor-logic.test.js' },
+    { name: 'Flowchart to Mermaid Wrapper', file: 'flowchart-to-mermaid.test.js' },
     { name: 'Mermaid Parser', file: 'mermaid-parser.test.js' },
     { name: 'Modules & Save/Update Logic', file: 'modules-unit.test.js' },
     { name: 'Build & Artifacts Integrity', file: 'build-integrity.test.js' }

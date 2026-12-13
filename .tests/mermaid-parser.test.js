@@ -202,10 +202,12 @@ function runTests() {
         const validSvg = '<svg id="kantan-mermaid-1" aria-roledescription="flowchart-v2"><g class="root"></g></svg>';
         const errorSvg1 = '<svg id="kantan-mermaid-2" aria-roledescription="error"><g><text class="error-text">Syntax error in graph</text></g></svg>';
         const errorSvg2 = '<svg id="kantan-mermaid-3"><g><text class="error-text">Syntax error in graph</text></g></svg>';
+        const errorSvg3 = '<svg id="kantan-mermaid-4"><g><text>Maximum text size in diagram exceeded</text></g></svg>';
 
         assert.strictEqual(helperSandbox.isMermaidErrorSvg(validSvg), false, 'Valid flowchart SVG must not be flagged as error');
         assert.strictEqual(helperSandbox.isMermaidErrorSvg(errorSvg1), true, 'SVG with aria-roledescription="error" must be flagged as error');
         assert.strictEqual(helperSandbox.isMermaidErrorSvg(errorSvg2), true, 'SVG with error-text / Syntax error in graph must be flagged as error');
+        assert.strictEqual(helperSandbox.isMermaidErrorSvg(errorSvg3), true, 'SVG with Maximum text size in diagram exceeded must be flagged as error');
         assert.strictEqual(helperSandbox.isMermaidErrorSvg(''), true, 'Empty SVG string must be flagged as error');
 
         const removedIds = [];

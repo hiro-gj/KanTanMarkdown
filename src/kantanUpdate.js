@@ -98,15 +98,13 @@ kantanUpdate({
 			var scriptElement = scriptElements[i];
 			if (kantanEdition == "lite" &&
 					(  (scriptElement.id == "highlightJs")
-					|| (scriptElement.id == "raphaelJs")
 					|| (scriptElement.id == "plantumlJs")
-					|| (scriptElement.id == "flowchartJs")
+					|| (scriptElement.id == "flowchartToMermaidJs")
 					|| (scriptElement.id == "mermaidJs") )) {
 				continue;
 			} else if (kantanEdition == "std" && 
-					(  (scriptElement.id == "raphaelJs")
-					|| (scriptElement.id == "plantumlJs")
-					|| (scriptElement.id == "flowchartJs")
+					(  (scriptElement.id == "plantumlJs")
+					|| (scriptElement.id == "flowchartToMermaidJs")
 					|| (scriptElement.id == "mermaidJs") )) {
 				continue;
 			}

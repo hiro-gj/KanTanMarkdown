@@ -15,8 +15,6 @@ KanTanMarkdown は、以下のライセンスに基づきサードパーティ�
 | Primer Octicons | 5 inline SVGs (`src/js/github-alerts.js`) | MIT | `lite`, `std`, `full`, `dev`, `kantanUpdate.js` |
 | Bootstrap Icons | 8 inline SVGs (`src/ktm.html`) | MIT | `lite`, `std`, `full`, `dev`, `kantanUpdate.js` |
 | Highlight.js (+ github.com style) | 9.0.0 (`src/js/highlight.min.js`, `src/css/hljs.css`) | BSD-3-Clause | `std`, `full`, `dev`, `kantanUpdate.js` |
-| Raphaël (incl. Eve 0.4.2) | 2.1.4 (`src/js/raphael.min.js`) | MIT | `full`, `dev`, `kantanUpdate.js` |
-| flowchart.js | 1.6.1 (`src/js/flowchart.min.js`) | MIT | `full`, `dev`, `kantanUpdate.js` |
 | PlantUML (TeaVM JS, themes) | `@plantuml/core` 1.2026.10 | MIT | `full`, `dev`, `kantanUpdate.js` |
 | Viz.js / Graphviz / Expat | `viz-global.js` 3.24.0 / Graphviz 14.1.1 | MIT / EPL-2.0 / MIT | `full`, `dev`, `kantanUpdate.js` |
 | Mermaid | 9.4.3 (`src/js/mermaid.min.js`) | MIT | `full`, `dev`, `kantanUpdate.js` |
@@ -277,36 +275,6 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Raphaël (Eve を含む)
-
-- ライセンス: MIT
-- リポジトリ: https://github.com/DmitryBaranovskiy/raphael (`src/js/raphael.min.js` 内 v2.1.4、Eve v0.4.2 を内包)
-
-```text
-The MIT License
-
-Copyright (c) 2008-2012 Dmitry Baranovskiy (http://raphaeljs.com)
-Copyright (c) 2008-2012 Sencha Labs (http://sencha.com)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-```
-
 ### PlantUML、Viz.js、Graphviz、Expat
 
 公式 [PlantUML](https://github.com/plantuml/plantuml) の MIT 版 `@plantuml/core` より `plantuml.js`、`themes.js`、`viz-global.js` を同梱します。PlantUML の配布元の LICENSE はビルド成果物にも含めています。
@@ -340,9 +308,66 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### シーケンス図の移行と旧配布版のライセンス
+### 図表エンジンの移行と旧配布版のライセンス
 
-新しい full / dev と更新用 JS は、公式 JavaScript 版 PlantUML を内包し、ブラウザ内で描画します。移行前に配布した単一 HTML と更新用 JS に含まれる次の 2 コンポーネントについては、旧配布版の表示を保持します。
+新しい full / dev と更新用 JS は、公式 JavaScript 版 PlantUML および Mermaid（フローチャート変換ラッパー経由の `<div class="flow">` 互換描画を含む）を内包し、ブラウザ内で描画します。移行前に配布した単一 HTML と更新用 JS に含まれる次の 4 コンポーネントについては、旧配布版の表示を保持します。
+
+### Raphaël（Eve を含む、旧配布版のみ）
+
+- ライセンス: MIT
+- リポジトリ: https://github.com/DmitryBaranovskiy/raphael (`src/js/raphael.min.js` 内 v2.1.4、Eve v0.4.2 を内包)
+
+```text
+The MIT License
+
+Copyright (c) 2008-2012 Dmitry Baranovskiy (http://raphaeljs.com)
+Copyright (c) 2008-2012 Sencha Labs (http://sencha.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### flowchart.js（旧配布版のみ）
+
+- ライセンス: MIT
+- リポジトリ: https://github.com/adrai/flowchart.js (`src/js/flowchart.min.js` 内 v1.6.1)
+
+```text
+Copyright (c) 2016 Adriano Raiano
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
 
 ### Underscore.js（旧配布版のみ）
 
@@ -403,33 +428,6 @@ LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
 ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
-
-### flowchart.js
-
-- ライセンス: MIT
-- リポジトリ: https://github.com/adrai/flowchart.js (`src/js/flowchart.min.js` 内 v1.6.1)
-
-```text
-Copyright (c) 2016 Adriano Raiano
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
 ```
 
 ### Mermaid
