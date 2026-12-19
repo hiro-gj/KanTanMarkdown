@@ -39,8 +39,18 @@ body.dark #previewer pre code,
 body.dark #previewer pre tt {
     background-color: transparent;
 }
+#previewer details > summary {
+    cursor: pointer;
+}
 @media print {
     #kantan-plantuml-frame {
         display: none !important;
+    }
+    #previewer pre,
+    #previewer .highlight pre {
+        overflow: visible;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
     }
 }

@@ -74,10 +74,23 @@
 		}
 	}
 
+	var detailsPreviewEl = document.getElementById("previewer");
+	function onDetailsToggle(e) {
+		if (e && e.target && e.target.tagName && e.target.tagName.toUpperCase() === "DETAILS" && typeof schedulePageBreakUpdate === "function") {
+			schedulePageBreakUpdate("details-toggle");
+		}
+	}
+	if (detailsPreviewEl && detailsPreviewEl.addEventListener) {
+		detailsPreviewEl.addEventListener("toggle", onDetailsToggle, true);
+	}
+
 	function removeAllEvents() {
 		if (plantuml) plantuml.dispose();
 		if (typeof destroyPageBreakMeasurement === "function") {
 			destroyPageBreakMeasurement();
+		}
+		if (detailsPreviewEl && detailsPreviewEl.removeEventListener) {
+			detailsPreviewEl.removeEventListener("toggle", onDetailsToggle, true);
 		}
 		if (eventRegistry) {
 			eventRegistry.removeAll();
@@ -281,12 +294,9 @@
 		QiitaMarker.install(marked);
 	}
 
-	/* HTMLブロックおよびHTMLタグ境界における breaks:true の過剰 <br> 変換抑止（二重初期化防止） */
-	if (window.KantanModules && window.KantanModules.PreviewMermaid &&
-		typeof window.KantanModules.PreviewMermaid.installMarkedHtmlBreakFix === "function" &&
-		typeof marked !== "undefined") {
-		window.KantanModules.PreviewMermaid.installMarkedHtmlBreakFix(marked);
-	}
+	/* HTMLブロック/境界の過剰 <br> 抑止および <details> 内Markdownブロック解析対応（二重初期化防止） */
+	previewModule.installMarkedHtmlBreakFix(marked);
+	previewModule.installMarkedDetailsFix(marked);
 
 	/* シンタックスハイライト設定 */
 	if (typeof hljs !== "undefined") {
@@ -3302,7 +3312,7 @@
 		var headCss = headStyleNodes.length ? headCssParts.join("\n") : "";
 		var fallbackDefaults = [
 			":root{--bg:" + (isDark ? "#0d1117" : "#f6f8fa") + ";--bg-surface:" + (isDark ? "#161b22" : "#fff") + ";--bg-preview:" + (isDark ? "#1c2128" : "#fff") + ";--border:" + (isDark ? "#30363d" : "#d1d9e0") + ";--text:" + (isDark ? "#c9d1d9" : "#1f2328") + ";--text-muted:" + (isDark ? "#8b949e" : "#59636e") + ";--accent:" + (isDark ? "#58a6ff" : "#0969da") + ";--danger:#cf222e;--radius:6px;--inline-code-bg:#818b981f;--font-sans:-apple-system,BlinkMacSystemFont,\"Segoe UI\",\"Noto Sans JP\",Roboto,sans-serif;--font-mono:\"Cascadia Code\",\"JetBrains Mono\",\"Noto Sans Mono\",Consolas,monospace}",
-			"html,body{font-family:var(--font-sans);font-size:14px;color:var(--text)}"
+			"body{font-family:var(--font-sans);font-size:14px;color:var(--text)}"
 		].join("\n");
 		var printOverrides = [
 			"html,body{margin:0!important;padding:0!important;width:100%!important;height:auto!important;min-height:0!important;overflow:hidden!important;scrollbar-width:none!important;background:transparent}",
@@ -3367,20 +3377,12 @@
 	}
 
 	function getDirectTableRows(tableEl) {
-		var rows = [];
-		if (!tableEl || typeof tableEl.querySelectorAll !== "function") return rows;
-		var allTrs = tableEl.querySelectorAll("tr");
-		for (var i = 0; i < allTrs.length; i++) {
-			var tr = allTrs[i];
-			var p = tr.parentNode;
-			while (p && p.tagName && p.tagName.toUpperCase() !== "TABLE") {
-				p = p.parentNode;
-			}
-			if (p === tableEl) {
-				rows.push(tr);
-			}
-		}
-		return rows;
+		// HTMLTableElement.rows excludes rows belonging to nested tables.
+		return tableEl.rows;
+	}
+
+	function isComplexList(el) {
+		return Boolean(el && el.querySelector && el.querySelector("pre,ul,ol,table,blockquote,details"));
 	}
 
 	function collectMeasuredSubItems(blockEl, mDoc, baseTop) {
@@ -3393,8 +3395,10 @@
 			for (var r = 0; r < rows.length; r++) {
 				var rRect = rows[r].getBoundingClientRect();
 				if (rRect.height > 0) {
+					var rp = rows[r].parentNode;
 					items.push({
 						subIndex: r,
+						isThead: Boolean(rp && rp.tagName && rp.tagName.toUpperCase() === "THEAD"),
 						top: rRect.top - baseTop,
 						bottom: rRect.bottom - baseTop,
 						height: rRect.height,
@@ -3405,7 +3409,7 @@
 			return items;
 		}
 
-		if (tag === "UL" || tag === "OL") {
+		if ((tag === "UL" || tag === "OL") && !isComplexList(blockEl)) {
 			var listItems = blockEl.children;
 			var liIdx = 0;
 			for (var l = 0; l < listItems.length; l++) {
@@ -3454,6 +3458,48 @@
 			var textNode;
 			var runningCharOffset = 0;
 			var lastLineTop = null;
+			var flow = null, firstLine = items.length;
+			var composite = tag === "UL" || tag === "OL" || tag === "BLOCKQUOTE";
+
+			// Keep each group anchored to its first character. Merge the tail first
+			// so its removal cannot shift the indexes at the start of the run.
+			function groupLines(start, count) {
+				var first = items[start];
+				first.lineCount = count;
+				first.bottom = items[start + count - 1].bottom;
+				first.height = first.bottom - first.top;
+				if (count > 1) items.splice(start + 1, count - 1);
+			}
+
+			function finishFlow() {
+				var end = items.length, count = end - firstLine;
+				if (!flow || !count) return;
+				var style = mWin.getComputedStyle(flow);
+				var head = Number(style.orphans) || 1, tail = Number(style.widows) || 1;
+				if (flow.tagName === "PRE") {
+					var box = flow.getBoundingClientRect();
+					items[firstLine].top = box.top - baseTop;
+					items[end - 1].bottom = box.bottom - baseTop;
+				} else if (flow.tagName === "P" && count > 1) {
+					// Use the line box rather than a small inline glyph as page origin.
+					var rect = flow.getBoundingClientRect();
+					var pitch = rect.height / count;
+					for (var j = 0; j < count; j++) {
+						var line = items[firstLine + j], y = rect.top - baseTop + j * pitch;
+						if (y <= line.top && line.top < y + pitch) {
+							line.top = y;
+							line.height = line.bottom - y;
+						}
+					}
+				}
+				if (count < head + tail) {
+					groupLines(firstLine, count);
+				} else {
+					groupLines(end - tail, tail);
+					groupLines(firstLine, head);
+				}
+			}
+
 			while ((textNode = walker.nextNode())) {
 				var val = textNode.nodeValue || "";
 				var len = val.length;
@@ -3462,8 +3508,14 @@
 					runningCharOffset += len;
 					continue;
 				}
-				var step = 1;
-				for (var c = 0; c < len; c += step) {
+				var nested = tag === "PRE" ? blockEl : composite ? textNode.parentElement.closest("pre,p,li") : null;
+				if (nested !== flow) {
+					finishFlow();
+					flow = nested;
+					firstLine = items.length;
+					lastLineTop = null;
+				}
+				for (var c = 0; c < len; c++) {
 					range.setStart(textNode, c);
 					range.setEnd(textNode, c + 1);
 					var rects = range.getClientRects();
@@ -3493,16 +3545,24 @@
 				}
 				runningCharOffset += len;
 			}
+			finishFlow();
 		}
 
 		items.sort(function(a, b) { return a.top - b.top; });
+		// An alert title is a separate paragraph, not the first line of its body.
+		if (tag === "BLOCKQUOTE" && items.length > 1) {
+			var title = blockEl.querySelector(":scope > .markdown-alert-title:first-child");
+			if (title && items[1].top >= title.getBoundingClientRect().bottom - baseTop) {
+				items[1].startsBlock = true;
+			}
+		}
 		for (var si = 0; si < items.length; si++) {
 			items[si].subIndex = si;
 		}
 		return items;
 	}
 
-	function resolveCharOffsetTopInElement(blockEl, targetCharOffset, previewerEl) {
+	function resolveCharOffsetTopInElement(blockEl, targetCharOffset, previewerEl, blockTopOverride) {
 		if (!blockEl || typeof document.createRange !== "function" || typeof document.createTreeWalker !== "function") {
 			return null;
 		}
@@ -3512,17 +3572,17 @@
 		while ((node = walker.nextNode())) {
 			var len = (node.nodeValue || "").length;
 			if (targetCharOffset < running + len) {
-				var localIdx = Math.max(0, Math.min(len - 1, targetCharOffset - running));
+				var localIdx = targetCharOffset - running;
 				var range = document.createRange();
 				range.setStart(node, localIdx);
-				range.setEnd(node, Math.min(len, localIdx + 1));
+				range.setEnd(node, localIdx + 1);
 				var rects = range.getClientRects();
 				if (rects && rects.length > 0) {
-					var bRect = blockEl.getBoundingClientRect();
-					var bOffsetHeight = blockEl.offsetHeight || bRect.height;
-					var scaleFactor = (bRect.height > 0 && bOffsetHeight > 0) ? (bOffsetHeight / bRect.height) : 1;
-					var relInBlock = (rects[0].top - bRect.top) * scaleFactor;
-					return (blockEl.offsetTop - (previewerEl ? 0 : 0)) + relInBlock;
+					var pre = node.parentElement.closest("pre");
+					var anchor = pre && !localIdx && document.createTreeWalker(pre, 4).nextNode() === node ? pre : range;
+					var rect = blockEl.getBoundingClientRect();
+					var box = measureChildRectInBlock(anchor, blockTopOverride, rect, blockEl.offsetHeight / rect.height || 1);
+					return box ? box.top : null;
 				}
 				return null;
 			}
@@ -3591,53 +3651,46 @@
 		};
 	}
 
+	function flattenOpenDetails(list) {
+		var out = [];
+		function push(el) {
+			if (!el || !el.tagName) return;
+			var t = el.tagName.toUpperCase();
+			if (t === "SCRIPT") return;
+			if (t === "DETAILS" && el.open && el.children && el.children.length) {
+				for (var c = 0; c < el.children.length; c++) push(el.children[c]);
+				return;
+			}
+			out.push(el);
+		}
+		for (var i = 0; i < list.length; i++) push(list[i]);
+		return out;
+	}
+
 	function collectScreenBlocks(previewerEl, bodyChildren) {
 		var screenBlocks = [];
-		for (var k = 0; k < bodyChildren.length; k++) {
+		var flatEls = flattenOpenDetails(bodyChildren);
+		var pRect = (previewerEl && typeof previewerEl.getBoundingClientRect === "function") ? previewerEl.getBoundingClientRect() : null;
+		var pScale = (pRect && pRect.height > 0 && previewerEl.offsetHeight > 0) ? (previewerEl.offsetHeight / pRect.height) : 1;
+		for (var k = 0; k < flatEls.length; k++) {
 			(function(idx, el) {
-				var elTop = el.offsetTop;
-				var elHeight = el.offsetHeight;
-				var elBottom = elTop + elHeight;
 				var elRect = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
+				var elHeight = el.offsetHeight;
+				var elTop = (el.parentNode !== previewerEl && pRect && elRect) ? (elRect.top - pRect.top) * pScale : el.offsetTop;
+				var elBottom = elTop + elHeight;
 				var scaleFactor = (elRect && elRect.height > 0 && elHeight > 0) ? (elHeight / elRect.height) : 1;
 				var subItems = [];
 				var tag = (el.tagName || "").toUpperCase();
-				if (tag === "TABLE") {
-					var rows = getDirectTableRows(el);
-					for (var r = 0; r < rows.length; r++) {
-						var rBox = measureChildRectInBlock(rows[r], elTop, elRect, scaleFactor);
-						if (rBox) {
-							subItems.push({ subIndex: r, top: rBox.top, bottom: rBox.bottom });
-						} else {
-							var rTop = elTop + rows[r].offsetTop;
-							subItems.push({ subIndex: r, top: rTop, bottom: rTop + rows[r].offsetHeight });
-						}
-					}
-				} else if (tag === "UL" || tag === "OL") {
-					var liIdx = 0;
-					for (var l = 0; l < el.children.length; l++) {
-						if ((el.children[l].tagName || "").toUpperCase() !== "LI") continue;
-						var lEl = el.children[l];
-						var lBox = measureChildRectInBlock(lEl, elTop, elRect, scaleFactor);
-						if (lBox) {
-							subItems.push({ subIndex: liIdx++, top: lBox.top, bottom: lBox.bottom });
-						} else {
-							var lTop = elTop + (lEl.offsetTop - el.offsetTop);
-							subItems.push({ subIndex: liIdx++, top: lTop, bottom: lTop + lEl.offsetHeight });
-						}
-					}
-				} else {
-					var mediaEls = el.querySelectorAll("img:not(.kantan-video-print-thumb), video");
-					for (var me = 0; me < mediaEls.length; me++) {
-						var mNode = mediaEls[me];
-						var mBox = measureChildRectInBlock(mNode, elTop, elRect, scaleFactor);
-						if (mBox) {
-							subItems.push({ subIndex: me, mediaIndex: me, top: mBox.top, bottom: mBox.bottom });
-						} else if (mNode.offsetHeight > 0) {
-							var mTop = elTop + (mNode.offsetTop - el.offsetTop);
-							subItems.push({ subIndex: me, mediaIndex: me, top: mTop, bottom: mTop + mNode.offsetHeight });
-						}
-					}
+				var list = (tag === "UL" || tag === "OL") && !isComplexList(el);
+				var media = tag !== "TABLE" && !list;
+				var nodes = media ? el.querySelectorAll("img:not(.kantan-video-print-thumb), video")
+					: list ? el.querySelectorAll(":scope > li") : getDirectTableRows(el);
+				for (var j = 0; j < nodes.length; j++) {
+					var box = measureChildRectInBlock(nodes[j], elTop, elRect, scaleFactor);
+					if (!box) continue;
+					box.subIndex = list ? subItems.length : j;
+					if (media) box.mediaIndex = j;
+					subItems.push(box);
 				}
 				screenBlocks.push({
 					blockIndex: idx,
@@ -3647,10 +3700,10 @@
 					height: elHeight,
 					subItems: subItems,
 					resolveCharOffsetTop: function(charOffset) {
-						return resolveCharOffsetTopInElement(el, charOffset, previewerEl);
+						return resolveCharOffsetTopInElement(el, charOffset, previewerEl, elTop);
 					}
 				});
-			})(k, bodyChildren[k]);
+			})(k, flatEls[k]);
 		}
 		return screenBlocks;
 	}
@@ -3747,8 +3800,9 @@
 					}, { once: true });
 				}
 			}
-			measuredNodeList.push({ blockIndex: idx, el: cloneChild });
+			measuredNodeList.push(cloneChild);
 		}
+		var flatMeasured = flattenOpenDetails(measuredNodeList);
 
 		var baseTop = mWrapper.getBoundingClientRect().top;
 		var measuredBlocks = [];
@@ -3772,9 +3826,8 @@
 			}
 		}
 
-		for (var m = 0; m < measuredNodeList.length; m++) {
-			var item = measuredNodeList[m];
-			var mEl = item.el;
+		for (var m = 0; m < flatMeasured.length; m++) {
+			var mEl = flatMeasured[m];
 			var rect = mEl.getBoundingClientRect();
 			var cStyle = (mWin && typeof mWin.getComputedStyle === "function") ? mWin.getComputedStyle(mEl) : null;
 			if (cStyle && cStyle.display === "none") continue;
@@ -3787,7 +3840,7 @@
 			var subItems = (!avoidInside && mHeight > 20) ? collectMeasuredSubItems(mEl, mDoc, baseTop) : [];
 
 			measuredBlocks.push({
-				blockIndex: item.blockIndex, tagName: tagName,
+				blockIndex: m, tagName: tagName,
 				top: mTop, bottom: mBottom, height: mHeight,
 				isToc: false, isHeading: isHeading,
 				forceBreakBefore: (bb === "page" || bb === "always"),

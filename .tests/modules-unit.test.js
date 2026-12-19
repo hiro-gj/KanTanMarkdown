@@ -1069,6 +1069,315 @@ function runTests() {
         assert(Date.now() - t0 < 500, 'maskInlineHtmlBoundaryNewlines must complete quickly without ReDoS');
     });
 
+    // 11. Marked <details> block parsing fix tests
+    test('PreviewMermaid.installMarkedDetailsFix parses code fences, headings, lists, tables, and quotes inside <details>', () => {
+        const vm = require('vm');
+        const markedCode = fs.readFileSync(path.join(rootDir, 'src', 'js', 'marked.min.js'), 'utf-8');
+        const qiitaCode = fs.readFileSync(path.join(rootDir, 'src', 'js', 'qiita_marker.js'), 'utf-8');
+
+        const sb = { window: {}, document: undefined };
+        sb.window = sb;
+        vm.createContext(sb);
+        vm.runInContext(markedCode, sb);
+        vm.runInContext(qiitaCode, sb);
+        assert.strictEqual(PreviewMermaid.installMarkedHtmlBreakFix(sb.marked), true);
+        assert.strictEqual(PreviewMermaid.installMarkedDetailsFix(sb.marked), true);
+        assert.strictEqual(PreviewMermaid.installMarkedDetailsFix(sb.marked), false, 'Second install must be idempotent no-op');
+        const m = sb.marked;
+        const opts = { gfm: true, tables: true, breaks: true };
+
+        const detailsDoc = [
+            '<details>',
+            '<summary>手動で実行する場合の手順</summary>',
+            '',
+            '### 8.1. ファイル転送',
+            '',
+            '- 手順1: 実行する',
+            '- 手順2: 確認する',
+            '',
+            '```bash',
+            'echo "line1"',
+            'echo "line2_with_underscore"',
+            '```',
+            '',
+            '> [!IMPORTANT]',
+            '> 重要事項です',
+            '',
+            '| 列A | 列B |',
+            '| --- | --- |',
+            '| 値1 | 値2 |',
+            '</details>'
+        ].join('\n');
+        const out = m(detailsDoc, opts);
+        assert(out.includes('<details>') && out.includes('</details>'), 'Must preserve <details> and </details>');
+        assert(out.includes('<summary>手動で実行する場合の手順</summary>'), 'Must preserve <summary>');
+        assert(/<h3[^>]*>8\.1\. ファイル転送<\/h3>/.test(out), 'Must parse ### heading inside <details>');
+        assert(out.includes('<ul>') && out.includes('<li>手順1: 実行する</li>'), 'Must parse list inside <details>');
+        assert(out.includes('<pre><code class="lang-bash">echo &quot;line1&quot;\necho &quot;line2_with_underscore&quot;\n</code></pre>'),
+            'Must parse fenced code block as <pre><code> preserving newlines inside <details>');
+        assert(out.includes('<blockquote>') && out.includes('[!IMPORTANT]'), 'Must parse blockquote / alert source inside <details>');
+        assert(out.includes('<table>') && out.includes('<td>値1</td>'), 'Must parse table directly followed by </details> without blank line');
+
+        const tightOut = m('<details>\n<summary>tight</summary>\n\n段落1\n</details>\n\n<details>\n<summary>list</summary>\n\n- A\n- B\n</details>\n\n<details>\n<summary>bq</summary>\n\n> 引用\n</details>', opts);
+        assert(tightOut.includes('<p>段落1</p>\n</details>'), 'Paragraph must terminate before </details>');
+        assert(tightOut.includes('<li>B</li>\n</ul>\n</details>'), 'List must terminate before </details>');
+        assert(tightOut.includes('</blockquote>\n</details>'), 'Blockquote must terminate before </details>');
+    });
+
+    test('PreviewMermaid.installMarkedDetailsFix supports nesting, Qiita Note, footnotes, XSS/ReDoS protection, and kantanMarkdown.js hooks', () => {
+        const vm = require('vm');
+        const Footnotes = require('../src/js/modules/footnotes');
+        const markedCode = fs.readFileSync(path.join(rootDir, 'src', 'js', 'marked.min.js'), 'utf-8');
+        const qiitaCode = fs.readFileSync(path.join(rootDir, 'src', 'js', 'qiita_marker.js'), 'utf-8');
+
+        const sb = { window: {}, document: undefined };
+        sb.window = sb;
+        vm.createContext(sb);
+        vm.runInContext(markedCode, sb);
+        vm.runInContext(qiitaCode, sb);
+        PreviewMermaid.installMarkedHtmlBreakFix(sb.marked);
+        PreviewMermaid.installMarkedDetailsFix(sb.marked);
+        const m = sb.marked;
+        const opts = { gfm: true, tables: true, breaks: true };
+
+        const nestedOut = m('<details open data-x="a>b">\n<summary>外</summary>\n\n<details>\n<summary>内</summary>\n\n```\ninner_code\n```\n</details>\n</details>', opts);
+        assert(nestedOut.includes('<details open data-x="a>b">') && nestedOut.includes('<pre><code>inner_code\n</code></pre>'),
+            'Nested <details> and quoted > attribute must parse cleanly');
+
+        const listNestedOut = m('- 親項目\n\n  <details>\n  <summary>子詳細</summary>\n\n  ```\n  in_list\n  ```\n  </details>\n', opts);
+        assert(listNestedOut.includes('<ul>') && listNestedOut.includes('<pre><code>in_list\n</code></pre>'),
+            '<details> inside list item must parse code fence');
+
+        const qiitaInDetails = m('<details>\n<summary>note入</summary>\n\n:::note warn\n警告本文\n:::\n</details>', opts);
+        assert(qiitaInDetails.includes('class="note warn"') && qiitaInDetails.includes('</details>'),
+            'Qiita note inside <details> must render');
+        const detailsInQiita = m(':::note info\n<details>\n<summary>内詳細</summary>\n\n```\ncode_in_note\n```\n</details>\n:::', opts);
+        assert(detailsInQiita.includes('class="note info"') && detailsInQiita.includes('<pre><code>code_in_note\n</code></pre>'),
+            '<details> inside Qiita note must render code fence');
+
+        m.setOptions(opts);
+        const fnOut = Footnotes.render('<details>\n<summary>脚注あり</summary>\n\n本文参照[^fn1]\n</details>\n\n[^fn1]: 脚注の説明', m);
+        assert(fnOut.includes('class="footnote-ref"') && fnOut.includes('脚注の説明'),
+            'Footnotes inside <details> must resolve with Footnotes.render');
+
+        const codeGuardOut = m('```html\n<details>\n<script>alert(1)</script>\n</details>\n```', opts);
+        assert(codeGuardOut.includes('&lt;details&gt;') && codeGuardOut.includes('&lt;script&gt;alert(1)&lt;/script&gt;') &&
+            !codeGuardOut.includes('<script>alert(1)</script>'),
+            'Literal <details> and <script> inside code fences must remain escaped');
+
+        const oneLineOut = m('<details><summary>一言</summary>インライン内容</details>', opts);
+        assert(oneLineOut.includes('<details><summary>一言</summary>インライン内容</details>'),
+            'Single-line <details> must remain intact');
+        const brokenSummaryOut = m('<details>\n<summary>閉じ忘れ\n</details>\n\n<details>\n<summary>次</summary>\n\n```\nok\n```\n</details>', opts);
+        assert(brokenSummaryOut.includes('<pre><code>ok\n</code></pre>'),
+            'Malformed unclosed <summary> must not swallow following <details> block');
+
+        const t0 = Date.now();
+        const stress = '<details ' + 'a="b" '.repeat(3000) + '\n<summary>' + 'x'.repeat(3000) + '\n' + 'text\n'.repeat(200) + '</details>';
+        m(stress, opts);
+        assert(Date.now() - t0 < 500, 'installMarkedDetailsFix must complete quickly without ReDoS');
+
+        const ktmCode = fs.readFileSync(path.join(rootDir, 'src', 'js', 'kantanMarkdown.js'), 'utf-8');
+        const qiitaIdx = ktmCode.indexOf('QiitaMarker.install(marked)');
+        const breakIdx = ktmCode.indexOf('installMarkedHtmlBreakFix(marked)');
+        const detailsIdx = ktmCode.indexOf('installMarkedDetailsFix(marked)');
+        assert(qiitaIdx !== -1 && breakIdx > qiitaIdx && detailsIdx > breakIdx,
+            'kantanMarkdown.js must initialize QiitaMarker -> installMarkedHtmlBreakFix -> installMarkedDetailsFix in order');
+        assert(ktmCode.includes('addEventListener("toggle", onDetailsToggle, true)') &&
+            ktmCode.includes('removeEventListener("toggle", onDetailsToggle, true)') &&
+            ktmCode.includes('schedulePageBreakUpdate("details-toggle")') &&
+            ktmCode.includes('flattenOpenDetails(') &&
+            !ktmCode.includes('"html,body{font-family:var(--font-sans);font-size:14px;color:var(--text)}"'),
+            'kantanMarkdown.js must track <details> toggle, flatten open <details> for page-break measurement, and keep root 1rem=16px');
+
+        // TABLE thead orphan avoidance: when only thead fits before page end, move entire table to next page
+        const theadTableModel = SettingsUi.computePageBreakModel([
+            { blockIndex: 0, tagName: 'P', top: 0, bottom: 960, height: 960 },
+            {
+                blockIndex: 1, tagName: 'TABLE', top: 970, bottom: 1260, height: 290,
+                subItems: [
+                    { subIndex: 0, isThead: true, top: 970, bottom: 1030, height: 60 },
+                    { subIndex: 1, isThead: false, top: 1030, bottom: 1260, height: 230 }
+                ]
+            }
+        ], { pageHeightPx: 1047, pageWidthPx: 718 });
+        assert.strictEqual(theadTableModel.breaks.length, 1);
+        assert.strictEqual(theadTableModel.breaks[0].blockIndex, 1);
+        assert.strictEqual(theadTableModel.breaks[0].anchorType, 'before-block',
+            'TABLE whose thead alone fits on previous page must move whole table via before-block');
+    });
+
+    // 12. Page-break indicator drift prevention regression tests
+    test('Page-break measurement guards against 1rem drift, multi-row thead orphans, open <details> nesting, and complex list splits', () => {
+        const ktmCode = fs.readFileSync(path.join(rootDir, 'src', 'js', 'kantanMarkdown.js'), 'utf-8');
+
+        // 1) Root 1rem=16px preservation (no html font-size:14px override)
+        const cssStart = ktmCode.indexOf('function buildSharedPrintMeasurementCss()');
+        const cssEnd = ktmCode.indexOf('function ensurePrintMeasureFrame(');
+        assert(cssStart !== -1 && cssEnd > cssStart);
+        const cssBody = ktmCode.slice(cssStart, cssEnd);
+        assert(cssBody.includes('"body{font-family:var(--font-sans);font-size:14px;color:var(--text)}"'),
+            'Measurement CSS must apply font-size:14px only to body so 1rem remains 16px');
+        assert(!/html\s*,\s*body\s*\{[^}]*font-size\s*:\s*14px/.test(cssBody),
+            'Measurement CSS must not override html font-size (causes rem margin/padding drift)');
+
+        // 2) Symmetric open <details> flattening & complex list handling between measure and screen
+        assert(ktmCode.includes('var flatEls = flattenOpenDetails(bodyChildren);') &&
+            ktmCode.includes('var flatMeasured = flattenOpenDetails(measuredNodeList);'));
+        assert(ktmCode.includes('function isComplexList(el)') && (ktmCode.match(/!isComplexList\(/g) || []).length >= 2);
+        assert(ktmCode.includes('el.parentNode !== previewerEl') &&
+            ktmCode.includes('resolveCharOffsetTopInElement(el, charOffset, previewerEl, elTop)'));
+
+        // 3) Multi-row thead orphan avoidance vs normal mid-tbody split
+        const multiThead = SettingsUi.computePageBreakModel([
+            { blockIndex: 0, tagName: 'P', top: 0, bottom: 920, height: 920 },
+            { blockIndex: 1, tagName: 'TABLE', top: 930, bottom: 1300, height: 370, subItems: [
+                { subIndex: 0, isThead: true, top: 930, bottom: 980, height: 50 },
+                { subIndex: 1, isThead: true, top: 980, bottom: 1030, height: 50 },
+                { subIndex: 2, isThead: false, top: 1030, bottom: 1300, height: 270 }
+            ] }
+        ], { pageHeightPx: 1047, pageWidthPx: 718 });
+        assert.strictEqual(multiThead.breaks.length, 1);
+        assert.strictEqual(multiThead.breaks[0].anchorType, 'before-block');
+
+        const midTbody = SettingsUi.computePageBreakModel([
+            { blockIndex: 0, tagName: 'P', top: 0, bottom: 800, height: 800 },
+            { blockIndex: 1, tagName: 'TABLE', top: 810, bottom: 1200, height: 390, subItems: [
+                { subIndex: 0, isThead: true, top: 810, bottom: 860, height: 50 },
+                { subIndex: 1, isThead: false, top: 860, bottom: 1020, height: 160 },
+                { subIndex: 2, isThead: false, top: 1020, bottom: 1200, height: 180 }
+            ] }
+        ], { pageHeightPx: 1047, pageWidthPx: 718 });
+        assert.strictEqual(midTbody.breaks.length, 1);
+        assert.strictEqual(midTbody.breaks[0].anchorType, 'inside-block');
+        assert.strictEqual(midTbody.breaks[0].subIndex, 2);
+
+        // 4) Flattened open <details> with H3 + complex UL (<pre> charOffset lines) maps accurately
+        const detailsModel = SettingsUi.computePageBreakModel([
+            { blockIndex: 0, tagName: 'SUMMARY', top: 0, bottom: 24, height: 24 },
+            { blockIndex: 1, tagName: 'H3', top: 44, bottom: 76, height: 32, isHeading: true },
+            { blockIndex: 2, tagName: 'UL', top: 90, bottom: 1250, height: 1160, subItems: [
+                { subIndex: 0, top: 90, bottom: 110, height: 20, charOffset: 0 },
+                { subIndex: 1, top: 1020, bottom: 1040, height: 20, charOffset: 210 },
+                { subIndex: 2, top: 1048, bottom: 1068, height: 20, charOffset: 260 },
+                { subIndex: 3, top: 1230, bottom: 1250, height: 20, charOffset: 420 }
+            ] }
+        ], { pageHeightPx: 1047, pageWidthPx: 718 });
+        assert.strictEqual(detailsModel.breaks.length, 1);
+        assert.strictEqual(detailsModel.breaks[0].blockIndex, 2);
+        assert.strictEqual(detailsModel.breaks[0].anchorType, 'inside-block');
+        assert.strictEqual(detailsModel.breaks[0].charOffset, 260);
+
+        const mapped = SettingsUi.mapBreaksToScreenPositions(detailsModel.breaks, [
+            { blockIndex: 0, isToc: false, top: 100, bottom: 124, height: 24, subItems: [] },
+            { blockIndex: 1, isToc: false, top: 144, bottom: 176, height: 32, subItems: [] },
+            { blockIndex: 2, isToc: false, top: 190, bottom: 1500, height: 1310, subItems: [], resolveCharOffsetTop: (off) => (off === 260 ? 1245 : null) }
+        ]);
+        assert.strictEqual(mapped.length, 1);
+        assert.strictEqual(mapped[0].screenY, 1245);
+    });
+
+    // Run the actual Range collector against deterministic line boxes. No document data required.
+    function measureLines(tagName, lines, title = null) {
+        const source = fs.readFileSync(path.join(rootDir, 'src/js/kantanMarkdown.js'), 'utf8');
+        const start = source.indexOf('function isComplexList(');
+        const end = source.indexOf('function resolveCharOffsetTopInElement(', start);
+        assert(start >= 0 && end > start);
+        const collect = require('vm').runInNewContext(source.slice(start, end) + '\ncollectMeasuredSubItems');
+        let current = -1;
+        const doc = {
+            defaultView: { getComputedStyle: () => ({ orphans: '2', widows: '2' }) },
+            createTreeWalker: () => ({ nextNode() {
+                const line = lines[++current];
+                return line && { nodeValue: line[0], parentElement: { closest: () => line[3] || null } };
+            } }),
+            createRange: () => ({
+                setStart() {}, setEnd() {},
+                getClientRects() {
+                    const [, top, bottom] = lines[current];
+                    return [{ top, bottom, height: bottom - top }];
+                }
+            })
+        };
+        const el = {
+            tagName,
+            querySelectorAll: () => [],
+            querySelector: selector => selector.includes('markdown-alert-title') ? title : ['UL', 'OL'].includes(tagName),
+            getBoundingClientRect: () => ({ top: lines[0][1] - 8, bottom: lines.at(-1)[2] + 10 })
+        };
+        return collect(el, doc, 0);
+    }
+
+    test('Alert title can end a page; the next pair of headings fits before the following alert', () => {
+        const lines = [['Note', 964, 980], ['Body', 996, 1016], ['More', 1016, 1036]];
+        const title = { getBoundingClientRect: () => ({ bottom: 980 }) };
+        const quote = { tagName: 'BLOCKQUOTE', top: 956, bottom: 1044 };
+        const model = SettingsUi.computePageBreakModel([
+            { ...quote, subItems: measureLines('BLOCKQUOTE', lines, title) },
+            { tagName: 'H2', top: 1898, bottom: 1941 },
+            { tagName: 'H3', top: 1961, bottom: 1993 },
+            { tagName: 'BLOCKQUOTE', top: 2009, bottom: 2193 }
+        ], { pageHeightPx: 1000 });
+        assert.strictEqual(model.totalPages, 3);
+        assert.deepStrictEqual(model.breaks.map(b => [b.pageNumber, b.blockIndex, b.charOffset, b.printY]),
+            [[2, 0, 4, 996], [3, 3, null, 2009]]);
+        const ordinary = SettingsUi.computePageBreakModel([
+            { ...quote, subItems: measureLines('BLOCKQUOTE', lines) }
+        ], { pageHeightPx: 1000 });
+        assert.strictEqual(ordinary.breaks[0].anchorType, 'before-block');
+    });
+
+    test('Already grouped quote lines are not counted as a single orphan line', () => {
+        const p = { tagName: 'P', getBoundingClientRect: () => ({ top: 950, bottom: 1030, height: 80 }) };
+        const lines = [951, 971, 991, 1011].map(y => ['X', y, y + 18, p]);
+        const subItems = measureLines('BLOCKQUOTE', lines);
+        const quote = { tagName: 'BLOCKQUOTE', top: 950, bottom: 1030, subItems };
+        const split = SettingsUi.computePageBreakModel([quote], { pageHeightPx: 1000 });
+        assert.deepStrictEqual(split.breaks.map(b => [b.anchorType, b.charOffset]), [['inside-block', 2]]);
+        const orphan = SettingsUi.computePageBreakModel([quote], { pageHeightPx: 975 });
+        assert.strictEqual(orphan.breaks[0].anchorType, 'before-block');
+    });
+
+    test('Nested short code uses its outer box; long code can still break at a line', () => {
+        const pre = { tagName: 'PRE', getBoundingClientRect: () => ({ top: 956, bottom: 1008, height: 52 }) };
+        const lines = [['Intro', 916, 936], ['A', 964, 979, pre], ['B', 983, 998, pre], ['After', 1024, 1044]];
+        const list = { tagName: 'UL', top: 916, bottom: 1044, subItems: measureLines('UL', lines) };
+        const short = SettingsUi.computePageBreakModel([list], { pageHeightPx: 1000 });
+        assert.deepStrictEqual(short.breaks.map(b => [b.printY, b.charOffset]), [[956, 5]]);
+
+        const longPre = { tagName: 'PRE', getBoundingClientRect: () => ({ top: 946, bottom: 1036, height: 90 }) };
+        const rows = [954, 973, 992, 1011].map(y => ['X', y, y + 15, longPre]);
+        const long = SettingsUi.computePageBreakModel([
+            { ...list, subItems: measureLines('UL', [lines[0], ...rows]) }
+        ], { pageHeightPx: 1000 });
+        assert.deepStrictEqual(long.breaks.map(b => [b.printY, b.charOffset]), [[992, 7]]);
+    });
+
+    test('A nested code footer that overflows moves the last two lines and preserves the final page', () => {
+        const pre = { tagName: 'PRE', getBoundingClientRect: () => ({ top: 915, bottom: 1005, height: 90 }) };
+        const rows = [923, 942, 961, 980].map(y => ['Line', y, y + 15, pre]);
+        const subItems = measureLines('OL', [['Intro', 880, 900], ...rows]);
+        const model = SettingsUi.computePageBreakModel([
+            { tagName: 'OL', top: 880, bottom: 1005, subItems },
+            { tagName: 'P', top: 1945, bottom: 1965 }
+        ], { pageHeightPx: 1000 });
+        assert.deepStrictEqual(model.breaks.map(b => [b.pageNumber, b.charOffset, b.printY]),
+            [[2, 13, 961], [3, null, 1945]]);
+        const oneLineFits = SettingsUi.computePageBreakModel([
+            { tagName: 'OL', top: 880, bottom: 1005, subItems }
+        ], { pageHeightPx: 940 });
+        assert.strictEqual(oneLineFits.breaks[0].printY, 915);
+    });
+
+    test('Standalone six-line code moves the fifth line with the sixth, not just the sixth', () => {
+        const lines = [908, 927, 946, 965, 984, 1003].map(y => ['X', y, y + 15]);
+        const subItems = measureLines('PRE', lines);
+        const model = SettingsUi.computePageBreakModel([
+            { tagName: 'PRE', top: 900, bottom: 1028, subItems }
+        ], { pageHeightPx: 1000 });
+        assert.deepStrictEqual(model.breaks.map(b => [b.printY, b.charOffset]), [[984, 4]]);
+    });
+
     console.log(`\nModules Unit Test Summary: ${passCount} passed, ${failCount} failed`);
     if (failCount > 0) process.exit(1);
     else process.exit(0);

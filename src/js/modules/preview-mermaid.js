@@ -502,6 +502,109 @@
         return true;
     }
 
+    var RE_D_OPEN = /^ {0,3}<details(?=\s|>|\/)/i;
+    var RE_D_CLOSE = /<\/details\s*>/i;
+    var RE_D_TAIL = /^[ \t]*(?:\n+|$)/;
+
+    function findTagEnd(s, i) {
+        for (var q = null; i < s.length; i++) {
+            var ch = s.charAt(i);
+            if (q) { if (ch === q) q = null; }
+            else if (ch === '"' || ch === "'") q = ch;
+            else if (ch === '>') return i;
+        }
+        return -1;
+    }
+
+    function matchDetailsOpen(src) {
+        var om = RE_D_OPEN.exec(src);
+        if (!om) return null;
+        var te = findTagEnd(src, om[0].length);
+        if (te === -1) return null;
+        var pos = te + 1, nl = src.indexOf('\n', pos);
+        if (RE_D_CLOSE.test(nl === -1 ? src.slice(pos) : src.slice(pos, nl))) return null;
+        var sm = /^[ \t]*(?:\n[ \t]*)?<summary(?=\s|>)/i.exec(src.slice(pos));
+        if (sm) {
+            var ste = findTagEnd(src, pos + sm[0].length);
+            if (ste !== -1) {
+                var rest = src.slice(ste + 1), cm = /<\/summary\s*>/i.exec(rest);
+                if (cm && !/<\/?details(?=\s|>|\/)/i.test(rest.slice(0, cm.index))) {
+                    var end = ste + 1 + cm.index + cm[0].length, tl = RE_D_TAIL.exec(src.slice(end));
+                    if (tl) return [src.slice(0, end + tl[0].length)];
+                }
+            }
+        }
+        var ot = RE_D_TAIL.exec(src.slice(pos));
+        return ot ? [src.slice(0, pos + ot[0].length)] : null;
+    }
+
+    function trimDetailsClose(raw) {
+        if (!raw || !RE_D_CLOSE.test(raw)) return null;
+        var lines = raw.split('\n'), depth = 0, inF = false, fCh = '', fLen = 0;
+        for (var i = 0; i < lines.length; i++) {
+            var ln = lines[i];
+            if (inF) {
+                if (new RegExp('^ {0,3}\\' + fCh + '{' + fLen + ',}[ \\t]*$').test(ln)) inF = false;
+                continue;
+            }
+            var fm = ln.match(/^ {0,3}(`{3,}|~{3,})/);
+            if (fm) { inF = true; fCh = fm[1].charAt(0); fLen = fm[1].length; continue; }
+            depth += (ln.match(/<details(?=\s|>|\/)/gi) || []).length;
+            var cl = (ln.match(/<\/details\s*>/gi) || []).length;
+            if (depth - cl < 0 && /^ {0,3}<\/details\s*>[ \t]*$/i.test(ln)) {
+                return i > 0 ? (lines.slice(0, i).join('\n') + '\n') : null;
+            }
+            depth = Math.max(0, depth - cl);
+        }
+        return null;
+    }
+
+    function installMarkedDetailsFix(m) {
+        if (!m || !m.Lexer || !m.Lexer.rules || m.__kantanDetailsFixInstalled) return false;
+        var rr = m.Lexer.rules, sets = [rr, rr.normal, rr.gfm, rr.tables], origs = [], wraps = [];
+        function wrap(r, fn) {
+            if (!r || r.__kdf) return r;
+            var idx = origs.indexOf(r);
+            if (idx !== -1) return wraps[idx];
+            var w = { exec: fn(r), __kdf: true };
+            origs.push(r); wraps.push(w);
+            return w;
+        }
+        function wrapBound(r) {
+            return function (s) {
+                var res = r.exec(s);
+                if (res) { var sl = trimDetailsClose(res[0]); if (sl) return r.exec(sl); }
+                return res;
+            };
+        }
+        var bKeys = ['list', 'table', 'nptable', 'blockquote'];
+        for (var i = 0; i < sets.length; i++) {
+            var rs = sets[i];
+            if (!rs) continue;
+            rs.html = wrap(rs.html, function (oh) {
+                return function (s) {
+                    var cm = /^ {0,3}<\/details\s*>[ \t]*(?:\n+|$)/i.exec(s);
+                    return matchDetailsOpen(s) || (cm ? [cm[0]] : null) || oh.exec(s);
+                };
+            });
+            rs.paragraph = wrap(rs.paragraph, function (op) {
+                return function (s) {
+                    var res = op.exec(s);
+                    if (res) {
+                        var p = res[1].search(/\n {0,3}<\/?details(?=\s|>|\/)/i);
+                        if (p >= 0) res[0] = res[1] = res[1].slice(0, p);
+                    }
+                    return res;
+                };
+            });
+            for (var k = 0; k < bKeys.length; k++) {
+                if (rs[bKeys[k]]) rs[bKeys[k]] = wrap(rs[bKeys[k]], wrapBound);
+            }
+        }
+        m.__kantanDetailsFixInstalled = true;
+        return true;
+    }
+
     // Marked 0.3 wraps loose list items in a paragraph. Preserve all rendered
     // inline markup and nested lists; only replace a leading task marker.
     function renderTaskListItem(text) {
@@ -534,7 +637,8 @@
         parseLinesForHeadingSync: parseLinesForHeadingSync,
         pickUnusedNewlineMarker: pickUnusedNewlineMarker,
         maskInlineHtmlBoundaryNewlines: maskInlineHtmlBoundaryNewlines,
-        installMarkedHtmlBreakFix: installMarkedHtmlBreakFix
+        installMarkedHtmlBreakFix: installMarkedHtmlBreakFix,
+        installMarkedDetailsFix: installMarkedDetailsFix
     };
 
     root.KantanModules = root.KantanModules || {};
