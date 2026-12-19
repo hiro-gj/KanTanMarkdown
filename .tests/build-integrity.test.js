@@ -114,6 +114,11 @@ function runTests() {
         const previewSizeRegex = /dist\/preview\/ktm-full\.html[\s\S]*?<td>空の容量<\/td>[\s\S]*?<td[^>]*>(約\d+(?:kb|MB))<\/td>[\s\S]*?<td[^>]*>(約\d+(?:kb|MB))<\/td>[\s\S]*?<td[^>]*>(約[\d\.]+(?:kb|MB))<\/td>/;
         const previewMatch = content.match(previewSizeRegex);
         assert(previewMatch, 'ktm-new.html preview table must also have "空の容量" row with valid size format');
+        const previewTbodyMatch = content.match(/dist\/preview\/ktm-full\.html[\s\S]*?<tbody>([\s\S]*?)<\/tbody>/);
+        assert(previewTbodyMatch, 'ktm-new.html preview table must contain tbody');
+        const previewRows = previewTbodyMatch[1].match(/<tr>[\s\S]*?<\/tr>/g) || [];
+        assert.strictEqual(previewRows.length, 1, 'ktm-new.html preview table must only contain the "空の容量" row');
+        assert(previewRows[0].includes('<td>空の容量</td>'), 'ktm-new.html preview table single row must be "空の容量"');
         assert(content.includes('<td>Mermaid</td>'), 'ktm-new.html feature comparison must include Mermaid row');
         assert(content.includes('<td>MDファイル転記（D&amp;D）</td>'), 'ktm-new.html feature comparison must include MD file drop transcription row');
         assert(content.includes('a[href*="/dist/"]') && content.includes('"?t=" + Date.now()'),
@@ -727,6 +732,32 @@ function runTests() {
         assert.equal((update.match(/scriptElement.id == "flowchartToMermaidJs"/g) || []).length, 2);
         assert(!/jsSequenceDiagramsJs|underscoreJs|flowchartJs|raphaelJs/.test(update));
         assert(update.includes('footnote-ref') && update.includes('task-list-item-checkbox'));
+    });
+
+    // Test 18: <details> block parsing fix, toggle page-break tracking, and print pre protection across all preview editions and kantanUpdate.js
+    test('All preview editions and kantanUpdate.js embed installMarkedDetailsFix, details-toggle tracking, and print pre CSS protection', () => {
+        const extCss = fs.readFileSync(path.join(rootDir, 'src', 'css', 'markdown-extensions.css'), 'utf-8');
+        assert(extCss.includes('#previewer details > summary') && extCss.includes('cursor: pointer'),
+            'src/css/markdown-extensions.css must style #previewer details > summary with cursor: pointer');
+        assert(extCss.includes('#previewer pre') && extCss.includes('overflow: visible') && extCss.includes('white-space: pre-wrap'),
+            'src/css/markdown-extensions.css must protect #previewer pre wrapping/overflow in @media print');
+
+        const previewTargets = ['ktm-dev.html', 'ktm-lite.html', 'ktm-std.html', 'ktm-full.html', 'kantanUpdate.js'];
+        for (const target of previewTargets) {
+            const targetPath = path.join(rootDir, 'dist', 'preview', target);
+            const content = fs.readFileSync(targetPath, 'utf-8');
+            assert(content.includes('installMarkedDetailsFix'),
+                `dist/preview/${target} must embed installMarkedDetailsFix`);
+            assert(content.includes('details-toggle'),
+                `dist/preview/${target} must embed details-toggle page-break tracking`);
+            assert(content.includes('flattenOpenDetails') && content.includes('isComplexList') &&
+                content.includes('isOrphanTheadSplit'),
+                `dist/preview/${target} must embed page-break drift prevention (flattenOpenDetails, isComplexList, isOrphanTheadSplit)`);
+            assert(!content.includes('html,body{font-family:var(--font-sans);font-size:14px;color:var(--text)}'),
+                `dist/preview/${target} must not set font-size:14px on html inside measurement iframe CSS`);
+            assert(content.includes('overflow:visible') || content.includes('overflow: visible'),
+                `dist/preview/${target} must embed print pre overflow protection CSS`);
+        }
     });
 
     console.log(`\nBuild Integrity Test Summary: ${passCount} passed, ${failCount} failed`);

@@ -457,8 +457,11 @@
                 }
 
                 var isTextFlowBlock = (bTag === 'P' || bTag === 'PRE' || bTag === 'BLOCKQUOTE');
-                var isOrphanInlineSplit = (isTextFlowBlock && sIdx === 1 && subPageCount === 1 && !sub.isBlockMedia);
-                if ((sIdx === 0 || isOrphanInlineSplit) && bTop > state.pageStartY + EPS && subHeight <= pageHeightPx + EPS) {
+                // A group may already contain several lines. Do not apply orphans twice.
+                var isOrphanInlineSplit = isTextFlowBlock && sIdx === 1 && subPageCount === 1 &&
+                    !sub.isBlockMedia && !sub.startsBlock && !(b.subItems[0].lineCount > 1);
+                var isOrphanTheadSplit = (bTag === 'TABLE' && subPageCount > 0 && !sub.isThead && b.subItems[sIdx - 1] && b.subItems[sIdx - 1].isThead && sIdx === subPageCount);
+                if ((sIdx === 0 || isOrphanInlineSplit || isOrphanTheadSplit) && bTop > state.pageStartY + EPS && subHeight <= pageHeightPx + EPS) {
                     pushBreak({
                         blockIndex: bIndex, isToc: b.isToc, anchorType: 'before-block',
                         reason: 'subitem-overflow', offsetRatio: 0, printY: bTop
